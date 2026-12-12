@@ -17,8 +17,16 @@ input{accent-color:#13675c;min-width:0}input[type=range]{width:100%}.meter{displ
 #view:empty::before{content:'請從右上方上傳單人正面圖';display:block;text-align:center;color:#49656b;font-weight:600}
 #dirs{display:grid;grid-template-columns:repeat(3,38px);gap:3px}#dirs button{padding:4px;font-size:18px}
 #view.edit{cursor:crosshair}#preview{padding:10px 0}#preview small{max-width:165px}#preview button.on{background:#13675c;color:white}
+header{flex-wrap:wrap}.site-links{margin-right:auto;padding:0 12px;gap:18px;font-size:14px}
+.site-links a{padding:8px 0;text-decoration:none;font-weight:600}
+.site-links a:hover,.site-links a:focus-visible{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:720px){.site-links{order:3;width:100%;justify-content:flex-start;padding:0;border-top:1px solid #d6dde5}header{row-gap:6px}}
 </style>
-<header><strong><span class="logo">◕</span>頭像工作室</strong><div class="row"><button id="open">＋ 上傳圖片</button><button class="primary" id="save" disabled>匯出 JS ↓</button></div></header>
+<header><strong><span class="logo">◕</span>頭像工作室</strong>
+<nav aria-label="AI Cut Movie" class="site-links">
+<a href="https://aicut.mov/" target="_blank" rel="noopener noreferrer">aicut.mov 主站</a>
+<a href="https://aicut.mov/survey/" target="_blank" rel="noopener noreferrer">課前問卷</a>
+</nav><div class="row"><button id="open">＋ 上傳圖片</button><button class="primary" id="save" disabled>匯出 JS ↓</button></div></header>
 <main><article>
 <nav><b id="fileName">預覽</b><label><input id="follow" type="checkbox" checked>跟隨滑鼠</label></nav>
 <div id="screen"><div id="view"></div></div>

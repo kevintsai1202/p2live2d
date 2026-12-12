@@ -12,6 +12,14 @@ def verify(pic):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto((Path(__file__).resolve().parent/"output/Studio.html").as_uri())
+        # 確認窄螢幕仍可開啟主站與問卷，不會覆蓋目前的角色。
+        for width in (360,1280):
+            page.set_viewport_size({"width":width,"height":800})
+            for href in ("https://aicut.mov/", "https://aicut.mov/survey/"):
+                link=page.locator(f'header a[href="{href}"]')
+                assert link.is_visible() and link.get_attribute("target")=="_blank"
+                link.click(trial=True)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert page.is_disabled("#save")
         page.set_input_files("#file", pic)
         page.wait_for_selector("canvas")
