@@ -4,6 +4,37 @@
 
 Upload a photo or character image, turn it into a Live2D-style talking avatar (blinking, lip-sync, gaze tracking), and export it as a single self-contained JS file you can drop into any web page.
 
+## 快速開始
+
+1. 從 [v0.1.0 下載 Studio.html](https://github.com/kevintsai1202/p2live2d/releases/download/v0.1.0/Studio.html)，存到電腦後以桌面 Chrome 開啟。快速模式可離線使用。
+2. 上傳自己的單人正面 PNG、JPEG 或 WebP。YuNet 在瀏覽器定位人臉，卡通與動物可使用像素備援。小臉或斜臉請用五官校正微調。
+3. 移動滑鼠、眨眼、選 A 或 E 調整上唇、露齒和舌頭。展開五官校正可調虹膜大小。按試聽或匯入自己的音檔。
+4. 匯出 avatar.js，放到網頁旁，加入以下內容。點角色可試播。檔案含圖片、設定與合成示範語音，請確認素材可分享。使用者匯入的音訊不會打包。
+
+```html
+<div id="guide" style="width:280px"></div>
+<script src="./avatar.js" data-target="#guide"></script>
+```
+
+可在使用者點擊事件中呼叫 `TalkingAvatar.current.play('./voice.mp3')`，移除時呼叫 `TalkingAvatar.current.destroy()`。若省略 data-target，可自行呼叫 `TalkingAvatar.mount('#guide')`。
+
+這是 Canvas 2D 局部變形。虹膜取自原圖，眼白以周邊顏色估算，口腔、牙齒、舌頭為程式繪製。極端視角、眼鏡、高光或遮擋可能有殘影。對嘴依聲音強度和頻譜估算。未輸出 Cubism 模型或 PSD。
+
+## 從原始碼建置
+
+在專案根目錄執行 PowerShell 7 的 `./build-studio.ps1`，會產生 output/Studio.html。瀏覽器端內嵌 [YuNet 2023mar](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) 和 [ONNX Runtime Web 1.17.3](https://www.npmjs.com/package/onnxruntime-web/v/1.17.3)，授權見 maker/vendor。匯出的 JS 不帶推論引擎。
+
+### 選用 SAM 3 精細定位
+
+Windows 使用 Python 3.11 並在建置後執行以下指令。
+
+```powershell
+py -3.11 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt
+```
+
+請先確認 [SAM 3 授權](https://github.com/facebookresearch/sam3) 和[第三方量化模型來源](https://huggingface.co/danilobukvic/sam3-text-onnx/tree/fe8f8e123bfa42d4e57d14fa2f4928a4c60f4665)。將 vision_encoder_int8.onnx、text_encoder_int8.onnx、decoder_int8.onnx 及 tokenizer.json 放在根目錄的 weights 資料夾。雙擊 Studio-SAM3.cmd，再在開啟的頁面上傳圖片並按精細分析。PNG 只會傳到本機 127.0.0.1，CPU 推論可能耗時數分鐘。可下載二值遮罩，工作室以通過檢查的遮罩外接框更新五官。按 Ctrl+C 關閉服務。
+
 ## 目標功能
 
 - 上傳照片／角色圖（自己的照片、VTuber 角色、吉祥物都可以）
@@ -18,4 +49,4 @@ Upload a photo or character image, turn it into a Live2D-style talking avatar (b
 
 ## 狀態
 
-規劃中，尚未開始實作。
+v0.1.0 已提供單圖頭像工作室。頭髮物理和完整補繪仍在規劃中。

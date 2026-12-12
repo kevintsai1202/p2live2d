@@ -1,0 +1,181 @@
+<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>p2live2d · 頭像工作室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff2f5;color:#192438;font:15px/1.5 "Microsoft JhengHei",system-ui,sans-serif}
+header,main{max-width:1190px;margin:auto;padding:20px 26px}header,.row,nav,label{display:flex;align-items:center;gap:10px}header{justify-content:space-between;padding-top:26px}
+strong{font-size:22px;letter-spacing:.03em}.logo{display:inline-grid;place-items:center;background:#155e58;color:white;width:38px;height:38px;border-radius:13px;margin-right:12px}
+button,select{background:white;border:1px solid #d6dde5;border-radius:10px;padding:10px 14px;font:inherit;color:inherit;cursor:pointer;font-weight:600}
+button:hover,button.on{border-color:#197568;background:#e4f4ef;color:#14584c}button.primary{background:#13675c;color:white;border-color:#13675c}button.primary:hover{background:#0d544b}button:disabled{opacity:.45}
+main{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:20px;padding-top:0}article,aside{background:white;border:1px solid #dee4eb;border-radius:18px;overflow:hidden}
+article{display:flex;flex-direction:column}aside{padding:24px}h2{font-size:17px;margin:0}small,#status,summary{font-size:13px;color:#5d6d82}#status{margin:8px 0 15px;min-height:1.5em}summary{font-weight:bold;cursor:pointer}hr{border:0;border-top:1px solid #e7ebef;margin:19px 0}
+#screen{display:grid;grid-template-columns:100%;place-items:center;flex:1;min-height:360px;background-color:#f9fbfd;background-image:radial-gradient(circle,#d7dee6 1px,transparent 1.2px);background-size:16px;overflow:hidden}
+#view{width:min(100%,63vh);cursor:crosshair}#view.edit{touch-action:none}#view.edit canvas{touch-action:none!important}
+nav{justify-content:space-between;padding:14px 18px;flex-wrap:wrap}.row{flex-wrap:wrap}.space{justify-content:space-between}.bar{padding:16px 18px;border-top:1px solid #e3e8ec}#poses button{padding:6px 11px;min-width:35px;font-size:14px}#poses{gap:5px}
+input{accent-color:#13675c;min-width:0}input[type=range]{width:100%}.meter{display:grid;grid-template-columns:83px 1fr 43px;gap:8px;margin:15px 0;font-size:14px}output{text-align:right;font-variant-numeric:tabular-nums;color:#17655c}
+#fileName{max-width:16em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}code{display:block;overflow-wrap:anywhere;padding:12px;background:#eff4f5;border-radius:8px;font-size:13px;margin:10px 0}a{color:#13675c}#adjust{padding-top:12px}#adjust select{font-size:14px;width:100%}
+@media(max-width:840px){main{grid-template-columns:1fr}header,main{padding:12px}strong{font-size:18px}button{padding:8px}#view{width:min(100%,48vh)}#screen{min-height:260px}header .row{gap:5px}.logo{display:none}aside{padding:17px}}
+#view:empty::before{content:'請從右上方上傳單人正面圖';display:block;text-align:center;color:#49656b;font-weight:600}
+</style>
+<header><strong><span class="logo">◕</span>頭像工作室</strong><div class="row"><button id="open">＋ 上傳圖片</button><button class="primary" id="save" disabled>匯出 JS ↓</button></div></header>
+<main><article>
+<nav><b id="fileName">預覽</b><label><input id="follow" type="checkbox" checked>跟隨滑鼠</label></nav>
+<div id="screen"><div id="view"></div></div>
+<nav><div id="poses" class="row"></div><button id="blinkNow">眨眼</button></nav>
+<div class="bar"><div class="row"><button id="play" class="primary">▶ 試聽對嘴</button><button id="loadAudio">匯入音檔</button><small id="song">內建中文示範</small></div></div>
+</article>
+<aside><div class="row space"><h2>動作設定</h2><button id="reset">重設</button></div>
+<div id="status" role="status"></div>
+<button id="sam" disabled>SAM 3 精細分析</button><small id="masks"></small><div id="motion"></div><hr>
+<details><summary>嘴部分層 · 上唇、牙齒與舌頭</summary><div id="lips"></div><small>選 A 或 E 預覽。設為 0 可隱藏牙齒或舌頭。</small></details><hr>
+<details id="fine"><summary>五官校正 · 拖曳眼睛與嘴巴</summary><div id="adjust"><select id="part" aria-label="選擇部位"><option>畫面左眼</option><option>畫面右眼</option><option>嘴巴</option></select><div id="sliders"></div><small>校正時暫停追蹤，收合後恢復。</small></div></details>
+<hr><label><input type="checkbox" id="remove">清除邊緣連通的白底</label>
+<small>白色衣物或臉部若被清除，請取消勾選。</small>
+<hr><h2>放進自己的網頁</h2><small>將下載的 avatar.js 放在網頁旁，貼上這兩行。</small>
+<code id="snippet">&lt;div id="guide" style="width:280px"&gt;&lt;/div&gt;<br>&lt;script src="./avatar.js" data-target="#guide"&gt;&lt;/script&gt;</code>
+<small>點擊角色可播示範。圖片與設定會內嵌，匯入的私人音檔不會打包。</small>
+</aside></main>
+<input hidden type="file" accept="image/png,image/jpeg,image/webp" id="file">
+<input hidden type="file" accept="audio/*" id="audio">
+<script>/*
+__LICENSES__
+*/
+__ORT__
+</script>
+<script>
+
+__DETECT__
+__PLAYER__
+const $=id=>document.getElementById(id);
+__YUNET__
+// 載入前避免點擊尚未建立的播放器。
+document.querySelector('main').inert=true;
+const sample='data:audio/wav;base64,__SAMPLE__';
+let analysing=false;
+let instance,original,asset,defaults,clip=sample,revision=0,drag=null;
+// 僅移除從畫布四周能抵達的近白像素，保留內部高光。
+function background(){
+ const c=document.createElement('canvas');c.width=c.height=768;
+ const p=c.getContext('2d');p.drawImage(original,0,0);
+ if($('remove').checked){
+  const data=p.getImageData(0,0,768,768),v=data.data,q=[],mark=new Uint8Array(768*768);
+  function visit(i){
+   if(i<0||i>=mark.length||mark[i])return;mark[i]=1;
+   if(v[i*4+3]<15||Math.min(v[i*4],v[i*4+1],v[i*4+2])>237){v[i*4+3]=0;q.push(i)}
+  }
+  for(let i=0;i<768;i++){visit(i);visit(767*768+i);visit(i*768);visit(i*768+767)}
+  for(let i=0;i<q.length;i++){const j=q[i];visit(j-768);visit(j+768);if(j%768)visit(j-1);if(j%768<767)visit(j+1)}
+  p.putImageData(data,0,0);
+ }
+ return c.toDataURL('image/png');
+}
+// 在眼下取局部中間色，減少睫毛、眼白污染。
+function eyelidColor(c,e){
+ const p=c.getContext('2d'),x=Math.round(e.x*1.5),y=Math.round((e.y+e.h*(e.h<8?1.95:1.14))*1.5);
+ const data=p.getImageData(x-5,y-2,11,5).data;
+ return '#'+[0,1,2].map(k=>Array.from({length:55},(_,i)=>data[4*i+k]).sort((a,b)=>a-b)[27].toString(16).padStart(2,'0')).join('');
+}
+// 不參考圖檔名稱或任何既有角色座標。
+async function loadImage(src,name){
+ const key=++revision;
+ $('save').disabled=$('sam').disabled=true;$('status').textContent='正在定位五官…';
+ try{
+  const pic=new Image();pic.src=src;await pic.decode();if(key!==revision)return;
+  const square=document.createElement('canvas');square.width=square.height=768;
+  const k=768/Math.max(pic.width,pic.height),w=pic.width*k,h=pic.height*k;
+  square.getContext('2d').drawImage(pic,(768-w)/2,(768-h)/2,w,h);
+  const rig=await locateAuto(square);if(key!==revision)return;
+  sourceImage=pic;$('masks').replaceChildren();for(const e of rig.eyes)e.color=eyelidColor(square,e);
+  original=square;defaults=rig;$('remove').checked=false;$('fine').open=false;
+  $('fileName').textContent=name;
+  $('status').textContent=rig.method;
+  rebuild(rig);document.querySelector('main').inert=false;
+ }catch(err){if(key===revision)$('status').textContent='無法載入，請選擇 PNG、JPG 或 WebP。';console.error(err)}
+ finally{if(key===revision&&instance){$('save').disabled=false;$('sam').disabled=analysing}}
+}
+// 預覽與匯出共用相同的播放程式。
+function rebuild(config){
+ instance?.destroy();asset=background();instance=mountAvatar('#view',asset,config);
+ instance.edit($('fine').open);$('follow').checked=instance.cfg.follow;
+ $('motion').replaceChildren();
+ for(const row of [['turn','轉頭幅度',0,100],['gaze','眼球幅度',0,100],['blink','眨眼間隔',1,12],['breath','呼吸幅度',0,100],['opening','張嘴幅度',10,130],['chin','下巴位置',1,510],['radius','轉向範圍',70,135]])meter($('motion'),instance.cfg,...row);
+ $('lips').replaceChildren();
+ for(const row of [['lift','上唇抬升',0,40],['teeth','露齒量',0,80],['tongue','舌頭高度',0,75]])meter($('lips'),instance.cfg,...row);
+ adjust();pose('');
+}
+function meter(parent,obj,key,title,min,max){
+ const l=document.createElement('label');l.className='meter';l.textContent=title;
+ const i=document.createElement('input'),v=document.createElement('output');i.type='range';i.min=min;i.max=max;i.value=Math.round(obj[key]);
+ v.textContent=i.value+(key==='blink'?' 秒':'');i.oninput=()=>{obj[key]=Number(i.value);v.textContent=i.value+(key==='blink'?' 秒':'')};
+ l.append(i,v);parent.append(l);
+}
+function parts(){return [...instance.cfg.eyes,instance.cfg.mouth]}
+function adjust(){
+ const p=parts()[$('part').selectedIndex],panel=$('sliders');panel.replaceChildren();
+ if(p.w)p.iris??=100;
+ const fields=p.r?[['r','半寬',3,120],['smile','嘴角弧度',-28,40]]:[['w','半寬',3,100],['h','半高',2,90],['iris','虹膜大小',65,135]];
+ for(const row of [['x','水平位置',1,511],['y','垂直位置',1,511],...fields])meter(panel,p,...row);
+ if(p.color){
+  const label=document.createElement('label'),input=document.createElement('input');input.type='color';input.value=p.color;
+  input.oninput=()=>p.color=input.value;label.append('眼皮顏色',input);panel.append(label);
+ }
+}
+$('fine').ontoggle=()=>{instance?.edit($('fine').open);$('view').classList.toggle('edit',$('fine').open)};
+$('part').onchange=adjust;
+function point(ev){
+ const r=instance.canvas.getBoundingClientRect();
+ return [(ev.clientX-r.left)/r.width*512,(ev.clientY-r.top)/r.height*512].map(v=>Math.max(1,Math.min(511,v)));
+}
+$('view').onpointerdown=e=>{
+ if(!$('fine').open)return;
+ const [x,y]=point(e),dist=parts().map(p=>Math.hypot(x-p.x,y-p.y));
+ const idx=dist.indexOf(Math.min(...dist));if(dist[idx]>65)return;
+ $('part').selectedIndex=idx;drag=parts()[idx];$('view').setPointerCapture(e.pointerId);adjust();
+};
+$('view').onpointermove=e=>{if(drag){[drag.x,drag.y]=point(e);adjust()}};
+$('view').onlostpointercapture=()=>drag=null;
+$('remove').onchange=()=>rebuild(instance.cfg);
+$('reset').onclick=()=>{$('remove').checked=false;$('status').textContent=defaults.method;rebuild(defaults)};
+$('follow').onchange=()=>{instance.cfg.follow=$('follow').checked;instance.look()};
+$('blinkNow').onclick=()=>{$('fine').open=false;instance.blink()};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;const src=URL.createObjectURL(f);try{await loadImage(src,f.name)}finally{URL.revokeObjectURL(src);$('file').value=''}};
+function pose(name){
+ instance.stop();instance.pose(name);for(const b of $('poses').children)b.classList.toggle('on',b.dataset.name===name);
+}
+for(const n of ['','A','I','U','E','O']){
+ const b=document.createElement('button');b.dataset.name=n;b.textContent=n||'閉嘴';b.onclick=()=>pose(n);$('poses').append(b);
+}
+$('loadAudio').onclick=()=>$('audio').click();
+$('audio').onchange=()=>{const f=$('audio').files[0];if(f){instance.stop();clip=f;$('song').textContent=f.name;$('audio').value=''}};
+$('play').onclick=async()=>{
+ if(instance.playing){instance.stop();return}
+ pose('');try{await instance.play(clip)}catch{$('status').textContent='音訊無法播放，請更換檔案。'}
+};
+setInterval(()=>$('play').textContent=instance?.playing?'■ 停止':'▶ 試聽對嘴',150);
+// 匯出只帶執行期、單一角色圖片、校正資料及公開示範音檔。
+function packageJS(){
+ return '(()=>{const mount='+mountAvatar.toString()+';const data='+JSON.stringify(asset)+',cfg='+JSON.stringify(instance.cfg)+',demo='+JSON.stringify(sample)+';'+install.toString()+';install(mount,data,cfg,demo)})();';
+}
+function install(mount,data,cfg,demo){
+ const script=document.currentScript;
+ function create(target,options={}){
+  const player=mount(target,data,cfg,options);
+  player.demo=()=>player.play(demo);
+  if(options.click!==false){
+   player.canvas.style.cursor='pointer';
+   player.canvas.onclick=()=>player.playing?player.stop():player.play(options.audio||demo);
+  }
+  return player;
+ }
+ window.TalkingAvatar={mount:create};
+ if(script?.dataset.target){
+  const player=create(script.dataset.target,{audio:script.dataset.audio});
+  script.avatar=player;window.TalkingAvatar.current=player;
+ }
+}
+$('save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([packageJS()],{type:'text/javascript'}));
+ a.download='avatar.js';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+$('status').textContent='請先從上方上傳圖片。';
+</script></html>
