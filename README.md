@@ -4,9 +4,9 @@
 
 Upload a photo or character image, turn it into a Live2D-style talking avatar (blinking, lip-sync, gaze tracking), and export it as a single self-contained JS file you can drop into any web page.
 
-## v0.2.0 開發預覽
+## [開啟線上工作室](https://aicut.mov/live2d) · v0.2.0
 
-本分支請用下方建置指令產生新版 HTML，v0.1.0 的下載檔保留原功能。
+線上版在瀏覽器內處理圖片與音檔，不需要上傳到伺服器。若需 SAM 3 精細分析，請使用下方的本機安裝方式。
 
 ### 臉型與唇線校正
 
@@ -25,7 +25,7 @@ Upload a photo or character image, turn it into a Live2D-style talking avatar (b
 
 ## 快速開始
 
-1. 從 [v0.1.0 下載 Studio.html](https://github.com/kevintsai1202/p2live2d/releases/download/v0.1.0/Studio.html)，存到電腦後以桌面 Chrome 開啟。快速模式可離線使用。
+1. 從 [v0.2.0 下載 Studio.html](https://github.com/kevintsai1202/p2live2d/releases/download/v0.2.0/Studio.html)，存到電腦後以桌面 Chrome 開啟。快速模式可離線使用。
 2. 上傳自己的單人正面 PNG、JPEG 或 WebP。YuNet 在瀏覽器定位人臉，卡通與動物可使用像素備援。小臉或斜臉請用五官校正微調。
 3. 移動滑鼠、眨眼、選 A 或 E 調整上唇、露齒和舌頭。展開五官校正可調虹膜大小。按試聽或匯入自己的音檔。
 4. 匯出 avatar.js，放到網頁旁，加入以下內容。點角色可試播。檔案含圖片、設定與合成示範語音，請確認素材可分享。使用者匯入的音訊不會打包。
@@ -68,4 +68,15 @@ py -3.11 -m venv .venv
 
 ## 狀態
 
-v0.1.0 已提供單圖頭像工作室。頭髮物理和完整補繪仍在規劃中。
+v0.2.0 已加入頭部網格、頸部固定、髮絲物理、臉型保護與嘴角校正。完整補繪仍在規劃中。
+
+## 部署至 Cloudflare
+
+在專案根目錄執行下列 PowerShell 7 指令。僅把建置好的公開版 HTML 放進靜態資產目錄，不要將測試圖或匯出檔放入該目錄。wrangler.toml 限定 aicut.mov 的 /live2d 和 /live2d/ 兩條路徑。
+
+```powershell
+./build-studio.ps1
+New-Item -ItemType Directory -Force output/site | Out-Null
+Copy-Item output/Studio.html output/site/live2d.html
+npx wrangler@4.173.1 deploy
+```
