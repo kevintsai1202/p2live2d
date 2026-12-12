@@ -62,6 +62,16 @@ def verify(pic):
         assert page.evaluate("actor.cfg.pivotY")==pivot
         assert page.evaluate("actor.cfg.hair")==mask
         assert page.evaluate("actor.cfg.swing===43")
+        # 在匯出檔逐像素檢查下巴正下方，避免只測到離頸部太遠的肩膀。
+        page.evaluate("""Object.assign(actor.cfg,{turn:100,wind:0,blink:0,gaze:0,breath:0,follow:false});
+           window.neckSample=()=>{
+            const [l,r]=actor.cfg.eyes,d=r.x-l.x;
+            return actor.canvas.getContext('2d').getImageData(Math.round((l.x+r.x)*.75-.45*d),
+              Math.ceil(actor.cfg.chin*1.5),Math.round(.9*d),Math.round(.45*d)).data;
+           };
+           new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{window.neutral=neckSample();actor.look(1,.7);resolve()})))""")
+        page.wait_for_function("actor.state.head[0]>.95")
+        assert page.evaluate("neckSample().every((v,i)=>v===neutral[i])")
         page.evaluate("actor.look(1,0)")
         page.wait_for_function("actor.state.head[0]>.5")
         # 關閉頭部位移、風、呼吸與眼動，只留下由方向切換觸發的髮絲慣性。

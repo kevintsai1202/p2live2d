@@ -279,14 +279,18 @@ function mountAvatar(host,asset,initial,options={}){
   let bottom=0;
   for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){
    const x=i*4,y=j*4,u=(x-cx)/d,v=(y-cy)/d,idx=Math.min(j,N-1)*N+Math.min(i,N-1);
-   const neck=smooth((Math.min(cfg.pivotY,cfg.chin+.25*d)-y)/(.48*d)),side=smooth((2.38*cfg.radius/100-Math.abs(u))/.65);
+   // 頸軸只決定旋轉中心。將固定線對齊網格，避免上下格點插值穿透到脖子。
+   const jaw=Math.floor(cfg.chin/4)*4;
+   const neck=smooth((jaw-y)/(.56*d)),side=smooth((2.38*cfg.radius/100-Math.abs(u))/.65);
    const border=smooth(Math.min(x,512-x,y,512-y)/Math.min(.42*d,32));
    const body=(cloth.charCodeAt(idx)||0)/255;
    const root=neck*side*border*(1-body);
    // 只讓髮區及相鄰少數格點參與，防止模糊後的極小權重拖動衣角。
-   const h=smooth(soft[4*idx+3]/165)*border*(1-body);
-   // 臉頰與下顎盡量共用剛體旋轉，混合區延伸到脖子。
-   const core=smooth((1.46-Math.abs(u))/.47)*smooth((v+1.65)/.8)*smooth((cfg.chin+.2*d-y)/(.36*d))*border*(1-body);
+   // 頸部中央排除髮絲羽化的殘餘位移，兩側保留長髮和辮子。
+   const sideHair=smooth((Math.abs(u)-.50)/.32);
+   const h=smooth(soft[4*idx+3]/165)*border*(1-body)*(neck+(1-neck)*sideHair);
+   // 臉型保護與轉頭共用同一條固定線，避免下顎權重再次拉動頸部。
+   const core=smooth((1.46-Math.abs(u))/.47)*smooth((v+1.65)/.8)*neck*border*(1-body);
    const face=Math.max(0,1-(u/1.32)**2-(v/1.55)**2)*root;
    const length=clamp((v+.75)/1.9,0,1);
    const weight=Math.max(root,h*.64);
