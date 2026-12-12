@@ -25,7 +25,7 @@ def analyse(payload):
             raise ValueError('image too large')
         rgb = Image.alpha_composite(Image.new('RGBA', img.size, 'white'), img.convert('RGBA')).convert('RGB')
     stats = {}
-    masks = sam3(rgb, 'ort', stats)
+    masks = sam3(rgb, 'ort', stats, prompts=('face','eye','mouth','hair','clothes'))
     parts = {}
     for name, pixels in masks.items():
         # 保留最大連通區，避免少量離散像素把框拉到整張圖。
@@ -33,7 +33,11 @@ def analyse(payload):
         count, labels, areas, _ = cv2.connectedComponentsWithStats(pixels.astype('uint8'))
         if count < 2 or stats[name+'_score'] < .30:
             continue
-        mask = Image.fromarray(labels == (1 + np.argmax(areas[1:, 4])))
+        # 頭髮和衣物可能被臉與手臂分成多塊，保留較大的分離區域。
+        keep = areas[:, 4] >= max(4, areas[1:, 4].max() * .015)
+        keep[0] = False
+        region = keep[labels] if name in ('hair', 'clothes') else labels == (1 + np.argmax(areas[1:, 4]))
+        mask = Image.fromarray(region)
         buf = io.BytesIO()
         mask.save(buf, format='PNG')
         parts[name] = dict(box=mask.getbbox(), score=stats[name+'_score'],

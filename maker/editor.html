@@ -15,6 +15,8 @@ input{accent-color:#13675c;min-width:0}input[type=range]{width:100%}.meter{displ
 #fileName{max-width:16em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}code{display:block;overflow-wrap:anywhere;padding:12px;background:#eff4f5;border-radius:8px;font-size:13px;margin:10px 0}a{color:#13675c}#adjust{padding-top:12px}#adjust select{font-size:14px;width:100%}
 @media(max-width:840px){main{grid-template-columns:1fr}header,main{padding:12px}strong{font-size:18px}button{padding:8px}#view{width:min(100%,48vh)}#screen{min-height:260px}header .row{gap:5px}.logo{display:none}aside{padding:17px}}
 #view:empty::before{content:'請從右上方上傳單人正面圖';display:block;text-align:center;color:#49656b;font-weight:600}
+#dirs{display:grid;grid-template-columns:repeat(3,38px);gap:3px}#dirs button{padding:4px;font-size:18px}
+#view.edit{cursor:crosshair}#preview{padding:10px 0}#preview small{max-width:165px}#preview button.on{background:#13675c;color:white}
 </style>
 <header><strong><span class="logo">◕</span>頭像工作室</strong><div class="row"><button id="open">＋ 上傳圖片</button><button class="primary" id="save" disabled>匯出 JS ↓</button></div></header>
 <main><article>
@@ -25,7 +27,14 @@ input{accent-color:#13675c;min-width:0}input[type=range]{width:100%}.meter{displ
 </article>
 <aside><div class="row space"><h2>動作設定</h2><button id="reset">重設</button></div>
 <div id="status" role="status"></div>
-<button id="sam" disabled>SAM 3 精細分析</button><small id="masks"></small><div id="motion"></div><hr>
+<button id="sam" disabled>SAM 3 精細分析</button><small id="masks"></small><div class="row space" id="preview"><div id="dirs"></div><div><button id="resume">恢復追蹤</button><small>點方向鎖定姿勢</small></div></div>
+<details><summary>頭部轉向與頸部支點</summary><div id="orientation"></div></details><hr>
+<details id="hairPanel"><summary>頭髮物理與範圍校正</summary>
+<label><input id="paint" type="checkbox">顯示髮區並暫停動作</label>
+<small>青色為髮區，橘點為頸軸。勾選後在圖片上塗抹，取消勾選恢復動作。</small>
+<div class="row"><select id="brush" aria-label="校正工具"><option value="add">補選頭髮</option><option value="erase">固定區域</option><option value="pivot">移動頸軸</option></select><button id="autoHair">重估髮區</button></div>
+<label>筆刷大小<input type="range" min="4" max="46" value="14" id="penSize"></label><div id="physics"></div></details><hr>
+<div id="motion"></div><hr>
 <details><summary>嘴部分層 · 上唇、牙齒與舌頭</summary><div id="lips"></div><small>選 A 或 E 預覽。設為 0 可隱藏牙齒或舌頭。</small></details><hr>
 <details id="fine"><summary>五官校正 · 拖曳眼睛與嘴巴</summary><div id="adjust"><select id="part" aria-label="選擇部位"><option>畫面左眼</option><option>畫面右眼</option><option>嘴巴</option></select><div id="sliders"></div><small>校正時暫停追蹤，收合後恢復。</small></div></details>
 <hr><label><input type="checkbox" id="remove">清除邊緣連通的白底</label>
@@ -85,6 +94,7 @@ async function loadImage(src,name){
   square.getContext('2d').drawImage(pic,(768-w)/2,(768-h)/2,w,h);
   const rig=await locateAuto(square);if(key!==revision)return;
   sourceImage=pic;$('masks').replaceChildren();for(const e of rig.eyes)e.color=eyelidColor(square,e);
+  rig.hair=quickHair(square,rig);$('paint').checked=false;
   original=square;defaults=rig;$('remove').checked=false;$('fine').open=false;
   $('fileName').textContent=name;
   $('status').textContent=rig.method;
@@ -95,7 +105,7 @@ async function loadImage(src,name){
 // 預覽與匯出共用相同的播放程式。
 function rebuild(config){
  instance?.destroy();asset=background();instance=mountAvatar('#view',asset,config);
- instance.edit($('fine').open);$('follow').checked=instance.cfg.follow;
+ setupRig();editMode();$('follow').checked=instance.cfg.follow;
  $('motion').replaceChildren();
  for(const row of [['turn','轉頭幅度',0,100],['gaze','眼球幅度',0,100],['blink','眨眼間隔',1,12],['breath','呼吸幅度',0,100],['opening','張嘴幅度',10,130],['chin','下巴位置',1,510],['radius','轉向範圍',70,135]])meter($('motion'),instance.cfg,...row);
  $('lips').replaceChildren();
@@ -105,7 +115,7 @@ function rebuild(config){
 function meter(parent,obj,key,title,min,max){
  const l=document.createElement('label');l.className='meter';l.textContent=title;
  const i=document.createElement('input'),v=document.createElement('output');i.type='range';i.min=min;i.max=max;i.value=Math.round(obj[key]);
- v.textContent=i.value+(key==='blink'?' 秒':'');i.oninput=()=>{obj[key]=Number(i.value);v.textContent=i.value+(key==='blink'?' 秒':'')};
+ v.textContent=i.value+(key==='blink'?' 秒':['response','delay'].includes(key)?'ms':'');i.oninput=()=>{obj[key]=Number(i.value);v.textContent=i.value+(key==='blink'?' 秒':['response','delay'].includes(key)?'ms':'')};
  l.append(i,v);parent.append(l);
 }
 function parts(){return [...instance.cfg.eyes,instance.cfg.mouth]}
@@ -119,24 +129,71 @@ function adjust(){
   input.oninput=()=>p.color=input.value;label.append('眼皮顏色',input);panel.append(label);
  }
 }
-$('fine').ontoggle=()=>{instance?.edit($('fine').open);$('view').classList.toggle('edit',$('fine').open)};
+// 九方向可固定姿勢，點「恢復追蹤」解除預覽。
+function previewDirection(x,y,button){
+ $('fine').open=false;$('paint').checked=false;
+ instance.edit(false);$('view').classList.remove('edit');
+ instance.preview(x,y);
+ for(const b of $('dirs').children)b.classList.toggle('on',b===button);
+ if(!button)instance.cfg.follow=$('follow').checked=true;
+ $('resume').classList.toggle('on',!!button);
+}
+for(const [i,name] of Array.from('↖↑↗←●→↙↓↘').entries()){
+ const b=document.createElement('button');b.textContent=name;
+ b.setAttribute('aria-label',['左上','上','右上','左','回正','右','左下','下','右下'][i]);
+ b.onclick=()=>previewDirection(i%3-1,Math.floor(i/3)-1,b);$('dirs').append(b);
+}
+$('resume').onclick=()=>previewDirection();
+// 位置校正與筆刷共用固定不動的原圖，避免指標和變形後的畫面錯位。
+function editMode(){
+ $('resume').classList.remove('on');
+ const painting=$('paint').checked,active=painting||$('fine').open;
+ instance?.edit(active,painting);$('view').classList.toggle('edit',active);
+ for(const b of $('dirs').children)b.classList.remove('on');
+}
+$('fine').ontoggle=()=>{if(!$('fine').open&&$('dirs').querySelector('.on'))return;if($('fine').open)$('paint').checked=false;editMode()};
+$('paint').onchange=()=>{if($('paint').checked)$('fine').open=false;editMode()};
+$('autoHair').onclick=()=>{instance.cfg.hair=quickHair(original,instance.cfg);delete instance.cfg.cloth};
+// 手動補選頭髮時同步清掉重疊的衣物保護區。
+function paintAt(x,y){
+ const cfg=instance.cfg,hair=Uint8Array.from(atob(cfg.hair),s=>s.charCodeAt(0));
+ const cloth=cfg.cloth?Uint8Array.from(atob(cfg.cloth),s=>s.charCodeAt(0)):new Uint8Array(16384);
+ if($('brush').value==='pivot'){
+  cfg.pivotX=Math.round(x);cfg.pivotY=Math.round(y);setupRig();return;
+ }
+ const r=Number($('penSize').value),add=$('brush').value==='add';
+ for(let i=0;i<16384;i++)if(Math.hypot((i%128+.5)*4-x,((i>>7)+.5)*4-y)<r){
+  hair[i]=add?255:0;cloth[i]=add?0:255;
+ }
+ cfg.hair=packMap(hair);cfg.cloth=packMap(cloth);
+}
+// 參數寫入播放器本身，預覽與匯出共用。
+function setupRig(){
+ for(const [id,rows] of [
+ ['orientation',[['yaw','水平轉向',0,130],['pitch','上下點頭',0,130],['tilt','左右歪頭',0,100],['perspective','臉部透視',0,110],['response','跟隨時間',60,450],['pivotX','頸軸 X',0,512],['pivotY','頸軸 Y',0,512]]],
+ ['physics',[['hairFollow','頭髮跟隨',0,100],['delay','延遲時間',40,400],['swing','髮尾擺幅',0,100],['bounce','回彈強度',0,100],['damping','阻尼',0,100],['wind','微風',0,100]]]]){
+  $(id).replaceChildren();for(const row of rows)meter($(id),instance.cfg,...row);
+ }
+}
 $('part').onchange=adjust;
 function point(ev){
  const r=instance.canvas.getBoundingClientRect();
  return [(ev.clientX-r.left)/r.width*512,(ev.clientY-r.top)/r.height*512].map(v=>Math.max(1,Math.min(511,v)));
 }
 $('view').onpointerdown=e=>{
+ if($('paint').checked){drag='brush';$('view').setPointerCapture(e.pointerId);paintAt(...point(e));return}
  if(!$('fine').open)return;
  const [x,y]=point(e),dist=parts().map(p=>Math.hypot(x-p.x,y-p.y));
  const idx=dist.indexOf(Math.min(...dist));if(dist[idx]>65)return;
  $('part').selectedIndex=idx;drag=parts()[idx];$('view').setPointerCapture(e.pointerId);adjust();
 };
-$('view').onpointermove=e=>{if(drag){[drag.x,drag.y]=point(e);adjust()}};
+$('view').onpointermove=e=>{if(drag==="brush"){paintAt(...point(e));return}if(drag){[drag.x,drag.y]=point(e);adjust()}};
 $('view').onlostpointercapture=()=>drag=null;
 $('remove').onchange=()=>rebuild(instance.cfg);
 $('reset').onclick=()=>{$('remove').checked=false;$('status').textContent=defaults.method;rebuild(defaults)};
-$('follow').onchange=()=>{instance.cfg.follow=$('follow').checked;instance.look()};
-$('blinkNow').onclick=()=>{$('fine').open=false;instance.blink()};
+$('hairPanel').ontoggle=()=>{if(!$('hairPanel').open&&$('paint').checked){$('paint').checked=false;editMode()}};
+$('follow').onchange=()=>{editMode();instance.cfg.follow=$('follow').checked;instance.look()};
+$('blinkNow').onclick=()=>{$('fine').open=false;$('paint').checked=false;editMode();instance.blink()};
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;const src=URL.createObjectURL(f);try{await loadImage(src,f.name)}finally{URL.revokeObjectURL(src);$('file').value=''}};
 function pose(name){

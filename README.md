@@ -4,6 +4,18 @@
 
 Upload a photo or character image, turn it into a Live2D-style talking avatar (blinking, lip-sync, gaze tracking), and export it as a single self-contained JS file you can drop into any web page.
 
+## v0.2.0 開發預覽
+
+本分支請用下方建置指令產生新版 HTML，v0.1.0 的下載檔保留原功能。
+
+- 上傳後將滑鼠移到左、右或斜上方。九宮格可鎖定九個方向，按「恢復追蹤」回到滑鼠模式。
+- 「頭部轉向與頸部支點」可調左右轉向、上下點頭、歪頭、透視、跟隨時間和頸軸。轉頭幅度是總開關，設成零後只剩眼球與表情動作。
+- 在「頭髮物理與範圍校正」勾選顯示髮區。青色代表頭髮，橘點代表頸軸。用補選筆刷沿辮子塗抹，用固定區域筆刷保護衣領。切到移動頸軸工具後點選下巴下方。完成後取消勾選。重估髮區會清除筆刷與衣物保護設定。
+- 髮絲採用三段阻尼彈簧。延遲時間是控制反應速度的參數，實際回穩時間也受回彈與阻尼影響。長髮可以提高髮尾擺幅。要檢查肩部穩定度，先關閉呼吸與微風。
+- 快速模式估測與髮根相連的深色區，淺色或相連的衣物可能誤選。SAM 3 額外查找 hair 和 clothes，再將範圍存成兩張 128×128 權重圖。建議先分析後手動校正。
+- 透過 128×128 網格做局部變形，使用同一張圖的可見像素。尚未補繪遮住的肩膀或側臉，沒有把瀏海、髮飾或耳環拆成個別獨立圖層。極端姿勢可能拉伸背景。匯出後由 JS 在 Canvas 即時執行，不依賴模型。
+- 驗證方式為在具備 Playwright 與 Chrome 的環境執行 `python check_release.py "單人圖片路徑"`，檢查離線上傳、鎖定方向、髮區校正、參數匯出和獨立掛載。
+
 ## 快速開始
 
 1. 從 [v0.1.0 下載 Studio.html](https://github.com/kevintsai1202/p2live2d/releases/download/v0.1.0/Studio.html)，存到電腦後以桌面 Chrome 開啟。快速模式可離線使用。

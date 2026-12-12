@@ -15,12 +15,12 @@ function mountAvatar(host,asset,initial,options={}){
  // 按頭像畫面位置計算方向，眼球比頸部更快到位。
  function look(x=0,y=0){target[0]=clamp(x,-1,1);target[1]=clamp(y,-1,1)}
  function pointer(e){
-  if(!cfg.follow||debug)return;
+  if(!cfg.follow||debug||locked)return;
   const r=canvas.getBoundingClientRect(),[a,b]=cfg.eyes;
   look((e.clientX-r.left-r.width*(a.x+b.x)/1024)/(.52*r.width),
        (e.clientY-r.top-r.height*(a.y+b.y)/1024)/(.52*r.height));
  }
- function center(){look()}
+ function center(){if(!locked)look()}
  const zone=options.zone||document;
  zone.addEventListener('pointermove',pointer);zone.addEventListener('pointerleave',center);window.addEventListener('blur',center);
  // 分析播放中的音量與頻譜，不必解碼整個檔案。
@@ -193,31 +193,117 @@ function mountAvatar(host,asset,initial,options={}){
   pen.strokeStyle=cfg.muzzle?'#25140c':'#402322';
   pen.beginPath();pen.moveTo(-w*.93,0);pen.quadraticCurveTo(0,edge*2,w*.93,0);pen.lineCap='round';pen.lineWidth=Math.max(1,w*.11);pen.stroke();pen.restore();
  }
- // 反向取樣臉部深度。雙線性插值避免小幅轉向時跳動，輪廓處位移歸零。
- function turn(b){
-  if(debug)return;
-  const [a,z]=cfg.eyes,cx=(a.x+z.x)/2,cy=(a.y+z.y)/2,d=z.x-a.x;
-  // 以雙眼和下巴限定變形區，頸部以下不隨滑鼠旋轉。
-  const radius=(cfg.radius??100)/100,rx=Math.max(15,d*1.36*radius),ry=Math.max(12,cfg.chin-cy),dx=head[0]*cfg.turn*.0013*d,dy=head[1]*cfg.turn*.001*d;
-  if(Math.abs(dx)+Math.abs(dy)<.005)return;
-  const l=Math.max(0,Math.floor((cx-rx-2)*K)),t=Math.max(0,Math.floor((cy-ry-2)*K));
-  const W=Math.min(size-l,Math.ceil((2*rx+4)*K)),H=Math.min(size-t,Math.ceil((2*ry+4)*K));
-  const raw=pen.getImageData(l,t,W,H),src=raw.data,out=ctx.createImageData(W,H),dst=out.data;
-  for(let j=0;j<H;j++){
-   const y=(j+t)/K,yy=((y-cy)/ry)**2;
-   for(let i=0;i<W;i++){
-    const x=(i+l)/K,depth=Math.max(0,1-yy-((x-cx)/rx)**2),f=depth*depth;
-    const roll=head[0]*cfg.turn*.00055;
-    let u=i-(dx-roll*(y-cfg.chin))*f*K,v=j-(dy+roll*(x-cx))*f*K;
-    u=clamp(u,0,W-1.001);v=clamp(v,0,H-1.001);
-    const m=u|0,n=v|0,fx=u-m,fy=v-n,p=4*(n*W+m),q=4*(j*W+i);
-    for(let k=0;k<4;k++){
-     const h=p+k,h2=h+4*W;
-     dst[q+k]=(src[h]*(1-fx)+src[h+4]*fx)*(1-fy)+(src[h2]*(1-fx)+src[h2+4]*fx)*fy;
+ // 以 128×128 的權重圖記錄髮絲與衣物，僅存入可攜式字串。
+ const N=128,step=size/N,spring=[0,0,0],speed=[0,0,0];
+ const [first,last]=cfg.eyes,span=Math.max(14,last.x-first.x);
+ const settings={yaw:100,pitch:78,tilt:50,perspective:70,response:165,
+  pivotX:(first.x+last.x)/2,pivotY:Math.min(510,cfg.chin+.18*span),
+  hairFollow:80,delay:150,swing:35,bounce:30,damping:65,wind:10};
+ for(const [k,v] of Object.entries(settings))cfg[k]??=Math.round(v);
+ let previousHair,previousCloth,gridKey='',mesh,overlay,paintMode=false,locked=false,wind=0;
+ // 平滑插值使頭頸交界在移動時保持連續。
+ function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t)}
+ // 建立逆向變形網格，節點保存頭頸權重、表面深度與髮尾分段。
+ function buildMesh(){
+  const [a,z]=cfg.eyes,cx=(a.x+z.x)/2,cy=(a.y+z.y)/2,d=Math.max(14,z.x-a.x);
+  const key=[cx,cy,d,cfg.chin,cfg.radius,cfg.pivotX,cfg.pivotY].join('|');
+  if(key===gridKey&&mesh.hair===cfg.hair&&mesh.cloth===cfg.cloth)return;
+  gridKey=key;
+  const hair=atob(cfg.hair||''),cloth=atob(cfg.cloth||'');
+  overlay=document.createElement('canvas');overlay.width=overlay.height=N;
+  const q=overlay.getContext('2d'),mask=q.createImageData(N,N);
+  const nodes=[],weights=new Float32Array(N*N);
+  // 羽化邊界，避免在頭髮與衣服接觸的地方出現斷層。
+  for(let i=0;i<N*N;i++){
+   weights[i]=(hair.charCodeAt(i)||0)/255;
+   mask.data.set([10,200,187,Math.round(165*weights[i])],4*i);
+  }
+  q.putImageData(mask,0,0);
+  const blur=document.createElement('canvas');blur.width=blur.height=N;
+  const g=blur.getContext('2d');g.filter='blur('+Math.max(.9,d*.023)+'px)';g.drawImage(overlay,0,0);
+  const soft=g.getImageData(0,0,N,N).data;
+  let bottom=0;
+  for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){
+   const x=i*4,y=j*4,u=(x-cx)/d,v=(y-cy)/d,idx=Math.min(j,N-1)*N+Math.min(i,N-1);
+   const neck=smooth((Math.min(cfg.pivotY,cfg.chin+.25*d)-y)/(.48*d)),side=smooth((2.38*cfg.radius/100-Math.abs(u))/.65);
+   const border=smooth(Math.min(x,512-x,y,512-y)/Math.min(.42*d,32));
+   const body=(cloth.charCodeAt(idx)||0)/255;
+   const root=neck*side*border*(1-body);
+   // 只讓髮區及相鄰少數格點參與，防止模糊後的極小權重拖動衣角。
+   const h=smooth(soft[4*idx+3]/165)*border*(1-body);
+   const face=Math.max(0,1-(u/1.32)**2-(v/1.55)**2)*root;
+   const length=clamp((v+.75)/1.9,0,1);
+   const weight=Math.max(root,h*.64);
+   if(weight>.0001)bottom=j;
+   nodes.push({x,y,u,face,h,length,weight,dx:0,dy:0});
+  }
+  mesh={nodes,d,cx,cy,hair:cfg.hair,cloth:cfg.cloth,H:Math.min(size,(bottom+1)*step)};
+ }
+ // 三段串聯的阻尼彈簧。分小步積分，低幀率或切回分頁也不會發散。
+ function physics(dt,now){
+  const freq=1800/Math.max(35,cfg.delay)*(1+cfg.bounce*.005);
+  const drag=.23+cfg.damping*.011-cfg.bounce*.001;
+  for(let left=dt;left>0;left-=5){
+   const t=Math.min(left,5)*.001;
+   for(let j=0;j<3;j++){
+    const goal=j?spring[j-1]:head[0];
+    speed[j]+=((goal-spring[j])*freq*freq-2*drag*freq*speed[j])*t;
+    spring[j]+=speed[j]*t;
+   }
+  }
+  wind=cfg.wind*.0005*Math.sin(now*.002);
+ }
+ // 分離頸軸旋轉、五官透視、髮根跟隨與髮尾延遲，再以網格插值取樣。
+ function turn(){
+  buildMesh();
+  if(debug||!cfg.turn)return;
+  const {nodes,d,H}=mesh,power=cfg.turn*.01,X=head[0]*power,Y=head[1]*power;
+  const yaw=X*cfg.yaw*.01,pitch=Y*cfg.pitch*.01,roll=X*cfg.tilt*.00185;
+  const cos=1-Math.cos(roll),sin=Math.sin(roll),follow=cfg.hairFollow*.01;
+  let motion=0;
+  for(const n of nodes){
+   if(!n.weight)continue;
+   const {x,y,u,face,weight,h,length}=n;
+   const delay=spring[0]*(1-length)+spring[1]*length*(1-length)+spring[2]*length*length-head[0];
+   const sway=h*power*(clamp(delay,-1,1)*cfg.swing*.0035+wind)*(.32+length)*follow;
+   const rx=x-cfg.pivotX,ry=Math.min(y-cfg.pivotY,0);
+   const base=weight*(1-h*(1-follow)*.65);
+   const depth=face*cfg.perspective*.01;
+   n.dx=K*(base*(rx*cos-ry*sin+d*.12*yaw)+d*(depth*(yaw*.177+u*yaw*yaw*.075)+sway));
+   n.dy=K*(base*(rx*sin+ry*cos+d*.11*pitch)+d*(depth*pitch*.09+sway*u*.13));
+   motion=Math.max(motion,Math.abs(n.dx),Math.abs(n.dy));
+  }
+  if(motion<.015)return;
+  const raw=pen.getImageData(0,0,size,H),src=raw.data,out=pen.createImageData(size,H),dst=out.data;
+  dst.set(src);
+  // 每個格子共用四角位移。透明邊緣使用預乘色，避免黑框。
+  for(let y=0;y<H;y++){
+   const row=Math.floor(y/step)*(N+1),f=(y%step)/step;
+   for(let col=0;col<N;col++){
+    const k=row+col,a=nodes[k],b=nodes[k+1],c=nodes[k+N+1],e=nodes[k+N+2];
+    if(!(a.weight+b.weight+c.weight+e.weight))continue;
+    const dx=a.dx+(c.dx-a.dx)*f,dy=a.dy+(c.dy-a.dy)*f;
+    const sx=(b.dx+(e.dx-b.dx)*f-dx)/step,sy=(b.dy+(e.dy-b.dy)*f-dy)/step;
+    for(let j=0;j<step;j++){
+     const x=col*step+j,U=clamp(x-dx-j*sx,0,size-1.001),V=clamp(y-dy-j*sy,0,H-1.001);
+     const l=U|0,t=V|0,fx=U-l,fy=V-t,p=4*(t*size+l),r=p+4*size,q=4*(y*size+x);
+     const A=(1-fx)*(1-fy)*src[p+3],B=fx*(1-fy)*src[p+7],C=(1-fx)*fy*src[r+3],D=fx*fy*src[r+7];
+     const alpha=A+B+C+D;
+     dst[q+3]=alpha;
+     if(alpha)for(let channel=0;channel<3;channel++){
+      dst[q+channel]=(A*src[p+channel]+B*src[p+channel+4]+C*src[r+channel]+D*src[r+channel+4])/alpha;
+     }
     }
    }
   }
-  pen.putImageData(out,l,t);
+  pen.putImageData(out,0,0);
+ }
+ // 顯示髮絲權重與頸部軸心，只用於工作室校正。
+ function guides(){
+  ctx.drawImage(overlay,0,0,512,512);
+  ctx.strokeStyle='#ed5d20';ctx.beginPath();
+  ctx.arc(cfg.pivotX,cfg.pivotY,6,0,Math.PI*2);ctx.stroke();
+  ctx.fillStyle='#ed5d20';ctx.fillRect(cfg.pivotX-2,cfg.pivotY-2,4,4);
  }
  // 每幀先畫表情，再疊加視線及呼吸。編輯定位時固定底圖。
  function draw(now){
@@ -226,16 +312,19 @@ function mountAvatar(host,asset,initial,options={}){
   if(cfg.blink>0&&now>next){blink=now;next=now+1000*cfg.blink}
   const p=(now-blink)/205,b=p>=0&&p<=1?Math.sin(Math.PI*p):0;
   for(let i=0;i<2;i++){
-   head[i]+=(target[i]-head[i])*(1-Math.exp(-dt/175));eyes[i]+=(target[i]-eyes[i])*(1-Math.exp(-dt/55));
+   head[i]+=(target[i]-head[i])*(1-Math.exp(-dt/cfg.response));eyes[i]+=(target[i]-eyes[i])*(1-Math.exp(-dt/55));
   }
+  physics(dt,now);
   shape=listen();const s=poses[shape],ease=1-Math.exp(-dt/43);
   height+=(s[1]*(manual?1:.38+.62*level)-height)*ease;width+=(s[0]-width)*ease;
   // 呼吸只需重繪最終變換，靜止時重用已生成的臉部像素。
-  const signature=JSON.stringify([cfg,debug,b,height.toFixed(3),width.toFixed(3),...head.map(x=>x.toFixed(3)),...eyes.map(x=>x.toFixed(3))]);
-  dirty=signature!==previous;previous=signature;
+  const {hair,cloth,...params}=cfg;
+  const signature=JSON.stringify([params,debug,paintMode,b,wind.toFixed(3),...spring.map(x=>x.toFixed(3)),height.toFixed(3),width.toFixed(3),...head.map(x=>x.toFixed(3)),...eyes.map(x=>x.toFixed(3))]);
+  dirty=signature!==previous||previousHair!==hair||previousCloth!==cloth;
+  previous=signature;previousHair=hair;previousCloth=cloth;
   if(dirty){
   pen.clearRect(0,0,512,512);pen.drawImage(image,0,0,512,512);
-  mouth();if(!debug)cfg.eyes.forEach(e=>{gazeLayer(e,b);eyelid(e,b)});turn(b);
+  mouth();if(!debug)cfg.eyes.forEach(e=>{gazeLayer(e,b);eyelid(e,b)});turn();
   }
   ctx.resetTransform();ctx.clearRect(0,0,size,size);
   if(!debug){
@@ -245,7 +334,7 @@ function mountAvatar(host,asset,initial,options={}){
   ctx.drawImage(layer,0,0);
   if(debug){
    ctx.scale(K,K);ctx.lineWidth=1.5;
-   for(const e of [...cfg.eyes,cfg.mouth]){
+   if(paintMode)guides();else for(const e of [...cfg.eyes,cfg.mouth]){
     ctx.beginPath();ctx.ellipse(e.x,e.y,e.w||e.r,e.h||e.r*.46,0,0,7);ctx.strokeStyle=e.r?'#e64075':'#009cbe';ctx.stroke();
    }
   }
@@ -260,5 +349,6 @@ function mountAvatar(host,asset,initial,options={}){
  image.src=asset;
  const ready=image.decode().then(()=>{pen.scale(K,K);draw(performance.now())});
  return {ready,play,stop,look,destroy,canvas,cfg,blink(){blink=performance.now()},pose(name){manual=poses[name]?name:''},
-  edit(on){debug=on;center()},get playing(){return !!audio&&!audio.paused},get state(){return {head:[...head],eyes:[...eyes],shape,height}}};
+  edit(on,paint=false){debug=on;paintMode=paint;locked=false;center()},
+  preview(x,y){locked=x!=null;look(x??0,y??0)},get playing(){return !!audio&&!audio.paused},get state(){return {head:[...head],hair:[...spring],eyes:[...eyes],shape,height}}};
 }

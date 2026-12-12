@@ -18,6 +18,21 @@ def verify(pic):
         page.evaluate("instance.ready")
         print(page.inner_text("#status"))
         assert "無法啟動" not in page.inner_text("#status")
+        # 固定姿勢時移動游標不得覆寫方向，恢復追蹤後再測手動校正。
+        page.locator('#dirs button').nth(5).click()
+        page.mouse.move(5,300)
+        page.wait_for_function("instance.state.head[0]>.85")
+        page.click('#resume')
+        page.click('#hairPanel summary')
+        page.check('#paint')
+        page.select_option('#brush','pivot')
+        page.locator('#view canvas').click(position={'x':200,'y':300})
+        pivot=page.evaluate('instance.cfg.pivotY')
+        page.select_option('#brush','add')
+        page.locator('#view canvas').click(position={'x':60,'y':60})
+        mask=page.evaluate('instance.cfg.hair')
+        page.uncheck('#paint')
+        page.locator('#physics input').nth(2).fill('43')
         page.locator("#lips").evaluate("el=>el.parentElement.open=true")
         page.locator("#lips input").nth(1).fill("24")
         page.click('[data-name="A"]')
@@ -31,8 +46,24 @@ def verify(pic):
         page.add_script_tag(content=script)
         page.evaluate("window.actor=TalkingAvatar.mount('#guide');actor.ready")
         assert page.evaluate("actor.cfg.teeth===24")
+        assert page.evaluate("actor.cfg.pivotY")==pivot
+        assert page.evaluate("actor.cfg.hair")==mask
+        assert page.evaluate("actor.cfg.swing===43")
         page.evaluate("actor.look(1,0)")
         page.wait_for_function("actor.state.head[0]>.5")
+        # 關閉頭部位移、風、呼吸與眼動，只留下由方向切換觸發的髮絲慣性。
+        page.evaluate("""Object.assign(actor.cfg,{yaw:0,tilt:0,pitch:0,wind:0,gaze:0,breath:0,blink:0,follow:false});
+          actor.look(1,0);window.pixels=()=>actor.canvas.getContext('2d').getImageData(0,0,768,768).data;true""")
+        page.wait_for_function("Math.abs(actor.state.hair[2]-1)<.002 && actor.state.head[0]>.999")
+        page.evaluate("window.rest=pixels();actor.look(-1,0)")
+        page.wait_for_function("actor.state.head[0]<0 && actor.state.hair[2]>.1")
+        page.evaluate("""window.delta=()=>pixels().reduce((n,v,i)=>n+(Math.abs(v-rest[i])>12),0);true""")
+        moved=page.evaluate('delta()')
+        page.wait_for_function("Math.abs(actor.state.hair[2]+1)<.002 && actor.state.head[0]<-.999")
+        page.wait_for_timeout(500)
+        settled=page.evaluate('delta()')
+        print('髮絲通道變化量',moved,'回穩後',settled)
+        assert moved>50 and settled<moved*.1
         page.evaluate("actor.destroy()")
         assert page.locator("canvas").count()==0 and not errors, errors
         browser.close()

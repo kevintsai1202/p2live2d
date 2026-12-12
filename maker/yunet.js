@@ -91,6 +91,13 @@ async function refine(){
   if(face&&face.y+face.h>cfg.mouth.y+.2*d&&face.y+face.h<cfg.mouth.y+.95*d){
    cfg.chin=face.y+face.h;changes.push('下巴');
   }
+  for(const [name,field] of [['hair','hair'],['clothes','cloth']]){
+   if(!parts[name])continue;
+   cfg[field]=await modelMap(parts[name],c.width,c.height);
+   if(key!==revision)return;
+   changes.push(name==='hair'?'頭髮':'衣物');
+  }
+  if(changes.includes('下巴'))cfg.pivotY=Math.min(510,Math.round(cfg.chin+.18*d));
   for(const [name,part] of Object.entries(parts)){
    const a=document.createElement('a');a.href='data:image/png;base64,'+part.png;a.download=name+'.png';a.textContent=name+' ↓ ';$('masks').append(a);
   }
@@ -113,4 +120,38 @@ async function zoomFace(square,base){
  const a=point(hit.a),b=point(hit.b),m=point(hit);
  if(Math.hypot(m.x-base.x,m.y-base.y)>base.d*.45||hit.d*k<base.d*.72||hit.d*k>base.d*1.85)return base;
  return {...hit,...m,a,b,d:b.x-a.x,cy:(a.y+b.y)/2,r:hit.r*k};
+}
+// 以 128 方格紀錄頭髮範圍，與播放器網格對齊。
+function packMap(bytes){return btoa(String.fromCharCode(...bytes))}
+// 快速模式依臉部比例、色彩及從髮根連通的深色區域估測，排除白底與透明像素。
+function quickHair(square,cfg){
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const q=c.getContext('2d');q.drawImage(square,0,0,128,128);
+ const rgba=q.getImageData(0,0,128,128).data,mask=new Uint8Array(16384),candidate=mask.slice(),queue=[];
+ const [a,b]=cfg.eyes,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,d=Math.max(14,b.x-a.x);
+ for(let idx=0;idx<mask.length;idx++){
+  const x=(idx%128+.5)*4,y=((idx>>7)+.5)*4,u=Math.abs(x-cx)/d,v=(y-cy)/d;
+  const r=rgba[4*idx],g=rgba[4*idx+1],blue=rgba[4*idx+2];
+  if(rgba[4*idx+3]<100||u>2.1||v< -3||v>4.8||Math.min(r,g,blue)>220)continue;
+  const upper=v<-.44||u>.94&&v<.48;
+  const tail=!cfg.big&&u>.7&&u<1.85&&r+g+blue<300&&blue-r<50&&g-r<40;
+  if(upper||tail)candidate[idx]=1;
+  if(upper&&v<-.45){mask[idx]=255;queue.push(idx)}
+ }
+ for(let i=0;i<queue.length;i++){
+  const k=queue[i];
+  for(const j of [k-128,k+128,k-1,k+1]){
+   if(candidate[j]&&!mask[j]&&Math.abs(j%128-k%128)<2){mask[j]=255;queue.push(j)}
+  }
+ }
+ return packMap(mask);
+}
+// 把分割服務的黑白 PNG 還原至等比留白的畫布。
+async function modelMap(part,w,h){
+ const img=new Image();img.src='data:image/png;base64,'+part.png;await img.decode();
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const q=c.getContext('2d'),k=128/Math.max(w,h);
+ q.drawImage(img,(128-w*k)/2,(128-h*k)/2,w*k,h*k);
+ const rgba=q.getImageData(0,0,128,128).data;
+ return packMap(Uint8Array.from({length:16384},(_,i)=>rgba[4*i]));
 }

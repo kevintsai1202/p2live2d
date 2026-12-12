@@ -8,8 +8,8 @@ from tokenizers import Tokenizer
 import onnxruntime as ort
 
 ROOT = Path(__file__).resolve().parent
-# 以文字提示搜尋三類可見部位。
-PROMPTS = ('face','eye','mouth')
+# 以文字提示搜尋五類可見部位。
+PROMPTS = ('face','eye','mouth','hair','clothes')
 
 def runner(name, engine):
     """載入同一份動態量化模型，限定 CPU，依原始輸入名稱傳值。"""
@@ -22,7 +22,7 @@ def runner(name, engine):
     raise ValueError('僅支援 ONNX Runtime CPU')
 
 
-def sam3(image, engine, stats):
+def sam3(image, engine, stats, prompts=PROMPTS):
     """同一張圖只編碼一次，依提示取出各部位的遮罩。"""
     start = perf_counter()
     vision = runner('vision_encoder', engine)
@@ -44,7 +44,7 @@ def sam3(image, engine, stats):
     text, decode = [runner(n, engine) for n in ("text_encoder","decoder")]
     stats["load"] += perf_counter() - start
     masks = {}
-    for prompt in PROMPTS:
+    for prompt in prompts:
         start = perf_counter()
         tokens = tok.encode(prompt)
         att = np.array([tokens.attention_mask], np.int64)
