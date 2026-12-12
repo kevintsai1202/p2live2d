@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Live2D 專門術語 16 選介紹</title>
+    <meta name="description" content="用 Nano Banana 3 把角色拆成零件後叫 AI 讓它動時，用 Live2D 專門術語下指令。16 個術語的日文、中文對照與可以直接對 AI 講的範例句，附原影片動態 GIF。" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #edf2f7;
+        --card: #ffffff;
+        --ink: #15222f;
+        --muted: #55687a;
+        --accent: #1778c9;
+        --accent-ink: #0f5f9e;
+        --line: #d7e2ec;
+        --chip: #ffffff;
+        --panel: #123a5c;
+        --panel-ink: #eaf4fc;
+        --say-bg: #f0f6fb;
+        --shadow: 0 2px 10px rgba(21, 52, 84, 0.07);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1621;
+          --card: #172635;
+          --ink: #e8f0f7;
+          --muted: #9db2c4;
+          --accent: #4aa3e8;
+          --accent-ink: #8fc6f2;
+          --line: #26394c;
+          --chip: #172635;
+          --panel: #0f2c47;
+          --panel-ink: #eaf4fc;
+          --say-bg: #10202f;
+          --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+        line-height: 1.65;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .wrap { max-width: 1160px; margin: 0 auto; padding: 28px 20px 56px; }
+
+      /* ---------- header ---------- */
+      header { max-width: 760px; }
+      h1 {
+        font-size: clamp(30px, 6vw, 44px);
+        font-weight: 900;
+        line-height: 1.25;
+        margin: 0 0 14px;
+        letter-spacing: 0.01em;
+      }
+      h1 .n { color: var(--accent); }
+      .lead { font-size: 17px; margin: 0 0 10px; }
+      .lead strong { color: var(--accent-ink); }
+      .lead-sub { color: var(--muted); margin: 0; font-size: 15px; }
+
+      .prompt-box {
+        margin-top: 24px;
+        background: var(--panel);
+        color: var(--panel-ink);
+        border-radius: 18px;
+        padding: 20px 22px;
+        box-shadow: var(--shadow);
+      }
+      .prompt-box .pb-label {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        opacity: 0.75;
+        margin-bottom: 8px;
+      }
+      .prompt-box p { margin: 0; font-size: 16.5px; line-height: 1.8; }
+      .prompt-box .jp { font-family: "Noto Sans JP", "Noto Sans TC", sans-serif; font-weight: 700; color: #9fd0f7; }
+      .prompt-box .pb-note { margin-top: 10px; font-size: 13.5px; opacity: 0.8; line-height: 1.6; }
+
+      /* ---------- group nav ---------- */
+      nav.groups {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 28px 0 6px;
+      }
+      nav.groups a {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 40px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: var(--chip);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 15px;
+        box-shadow: var(--shadow);
+      }
+      nav.groups a .range { color: var(--accent); font-size: 13px; font-weight: 700; }
+      nav.groups a:hover { border-color: var(--accent); }
+
+      /* ---------- sections ---------- */
+      section { margin-top: 44px; scroll-margin-top: 16px; }
+      .sec-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 18px; }
+      .sec-head h2 { font-size: 24px; font-weight: 900; margin: 0; }
+      .sec-head .range {
+        background: var(--accent);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        border-radius: 999px;
+        padding: 2px 11px;
+        transform: translateY(-2px);
+      }
+      .sec-head p { margin: 0; color: var(--muted); font-size: 15px; }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 18px;
+      }
+      @media (max-width: 1020px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+      @media (max-width: 720px) {
+        .grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .wrap { padding: 22px 14px 48px; }
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 12px;
+        box-shadow: var(--shadow);
+        display: flex;
+        flex-direction: column;
+      }
+      .card .gif {
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+        line-height: 0;
+      }
+      .card .gif img { width: 100%; height: auto; display: block; }
+      .card .body { padding: 12px 4px 2px; display: flex; flex-direction: column; flex: 1; }
+      .term { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .term .num {
+        background: var(--accent);
+        color: #fff;
+        font-weight: 700;
+        font-size: 13px;
+        border-radius: 999px;
+        padding: 1px 10px;
+        line-height: 1.5;
+      }
+      .term .jp {
+        font-family: "Noto Sans JP", "Noto Sans TC", sans-serif;
+        font-weight: 700;
+        font-size: 17px;
+        line-height: 1.4;
+      }
+      .zh { color: var(--accent-ink); font-weight: 700; font-size: 15.5px; margin-top: 3px; }
+      .say {
+        background: var(--say-bg);
+        border-radius: 10px;
+        padding: 9px 11px;
+        margin: 10px 0 0;
+        font-size: 14.5px;
+        line-height: 1.65;
+        flex: 1;
+      }
+      .say .say-label {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin-bottom: 2px;
+      }
+      button.copy {
+        margin-top: 10px;
+        min-height: 38px;
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--accent-ink);
+        border-radius: 10px;
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 6px 10px;
+      }
+      button.copy:hover { border-color: var(--accent); }
+      button.copy.done { color: #1d8a4e; border-color: #1d8a4e; }
+      @media (max-width: 720px) {
+        .card { padding: 9px; border-radius: 14px; }
+        .term .jp { font-size: 15px; }
+        .zh { font-size: 14px; }
+        .say { font-size: 13.5px; padding: 8px 9px; }
+      }
+
+      footer {
+        margin-top: 52px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 14px;
+      }
+      footer a { color: var(--accent-ink); }
+      footer p { margin: 4px 0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>Live2D 專門術語 <span class="n">16 選</span></h1>
+        <p class="lead">
+          用 Nano Banana 3 把角色拆成零件之後，叫 AI 讓它動時，只說「動得自然一點」效果通常不好。
+          改用 <strong>Live2D 的專門術語名稱</strong>下指令，AI 才知道每個部位要怎麼動。
+        </p>
+        <p class="lead-sub">
+          下面 16 個術語依功能重新分組，每張卡片都有原影片的動態示範、日文術語、中文對照，
+          和一句可以直接對 AI 講的話。
+        </p>
+        <div class="prompt-box">
+          <div class="pb-label">組合範例</div>
+          <p>
+            「先<span class="jp">素材分け</span>把角色拆成零件，用<span class="jp">ワープデフォーマ</span>讓臉轉向側面，
+            <span class="jp">物理演算</span>讓頭髮比頭部動作稍晚跟著搖晃，再加上<span class="jp">まばたき</span>自然眨眼、
+            <span class="jp">リップシンク</span>配合聲音開合嘴巴」
+          </p>
+          <p class="pb-note">把需要的術語串成一句話，AI 就能逐項照著做，不用自己形容動作細節。</p>
+        </div>
+      </header>
+
+      <nav class="groups" aria-label="術語分組">
+        <a href="#prep">拆分準備 <span class="range">01–03</span></a>
+        <a href="#deform">變形與控制 <span class="range">04–08</span></a>
+        <a href="#dynamics">動態與接縫 <span class="range">09–12</span></a>
+        <a href="#expression">表情呈現 <span class="range">13–16</span></a>
+      </nav>
+
+      <section id="prep">
+        <div class="sec-head">
+          <h2>拆分準備</h2>
+          <span class="range">01–03</span>
+          <p>先把一張圖變成可以動的零件</p>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <div class="gif"><img src="assets/01.gif" width="158" height="168" alt="素材分け 素材拆分動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">01</span><span class="jp" lang="ja">素材分け</span></div>
+              <div class="zh">素材拆分</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「把一張圖拆成眼睛、頭髮等零件」</p>
+              <button class="copy" type="button" data-copy="素材分け：把一張圖拆成眼睛、頭髮等零件">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/02.gif" width="158" height="168" alt="描き足し 補繪動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">02</span><span class="jp" lang="ja">描き足し</span></div>
+              <div class="zh">補繪</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「把瀏海下方的臉也補畫出來」</p>
+              <button class="copy" type="button" data-copy="描き足し：把瀏海下方的臉也補畫出來">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/03.gif" width="158" height="168" alt="アートメッシュ ArtMesh 網格動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">03</span><span class="jp" lang="ja">アートメッシュ</span></div>
+              <div class="zh">ArtMesh 網格</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「在頭髮上張網格來彎曲」</p>
+              <button class="copy" type="button" data-copy="アートメッシュ：在頭髮上張網格來彎曲">複製範例句</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="deform">
+        <div class="sec-head">
+          <h2>變形與控制</h2>
+          <span class="range">04–08</span>
+          <p>讓臉和頭轉向、傾斜，再用參數控制</p>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <div class="gif"><img src="assets/04.gif" width="158" height="168" alt="ワープデフォーマ Warp Deformer 變形器動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">04</span><span class="jp" lang="ja">ワープデフォーマ</span></div>
+              <div class="zh">Warp Deformer 變形器</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「用格子彎曲臉部來轉向側面，眼睛和嘴巴移動幅度加大」</p>
+              <button class="copy" type="button" data-copy="ワープデフォーマ：用格子彎曲臉部來轉向側面，眼睛和嘴巴移動幅度加大">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/05.gif" width="158" height="168" alt="回転デフォーマ Rotation Deformer 旋轉變形器動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">05</span><span class="jp" lang="ja">回転デフォーマ</span></div>
+              <div class="zh">Rotation Deformer 旋轉變形器</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「以脖子為軸傾斜頭部」</p>
+              <button class="copy" type="button" data-copy="回転デフォーマ：以脖子為軸傾斜頭部">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/06.gif" width="158" height="168" alt="パラメータ 參數動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">06</span><span class="jp" lang="ja">パラメータ</span></div>
+              <div class="zh">參數</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「用滑桿控制臉部方向與嘴巴開合」</p>
+              <button class="copy" type="button" data-copy="パラメータ：用滑桿控制臉部方向與嘴巴開合">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/07.gif" width="158" height="168" alt="キーフォーム Keyform 關鍵形狀動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">07</span><span class="jp" lang="ja">キーフォーム</span></div>
+              <div class="zh">Keyform 關鍵形狀</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「連接左、正面、右的形狀點」</p>
+              <button class="copy" type="button" data-copy="キーフォーム：連接左、正面、右的形狀點">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/08.gif" width="158" height="168" alt="四隅のフォーム自動生成 四角形狀自動生成動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">08</span><span class="jp" lang="ja">四隅のフォーム自動生成</span></div>
+              <div class="zh">四角形狀自動生成</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「斜向臉部由四個角自動生成」</p>
+              <button class="copy" type="button" data-copy="四隅のフォーム自動生成：斜向臉部由四個角自動生成">複製範例句</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="dynamics">
+        <div class="sec-head">
+          <h2>動態與接縫</h2>
+          <span class="range">09–12</span>
+          <p>頭髮的延遲晃動、接縫、遮罩與前後順序</p>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <div class="gif"><img src="assets/09.gif" width="158" height="168" alt="物理演算 物理運算動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">09</span><span class="jp" lang="ja">物理演算</span></div>
+              <div class="zh">物理運算</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「頭髮比頭部動作稍晚跟著搖晃」</p>
+              <button class="copy" type="button" data-copy="物理演算：頭髮比頭部動作稍晚跟著搖晃">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/10.gif" width="158" height="168" alt="グルー Glue 膠合動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">10</span><span class="jp" lang="ja">グルー</span></div>
+              <div class="zh">Glue 膠合</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「讓脖子接縫不要裂開」</p>
+              <button class="copy" type="button" data-copy="グルー：讓脖子接縫不要裂開">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/11.gif" width="158" height="168" alt="クリッピングマスク 剪裁遮罩動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">11</span><span class="jp" lang="ja">クリッピングマスク</span></div>
+              <div class="zh">剪裁遮罩</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「讓黑眼珠不超出白眼範圍」</p>
+              <button class="copy" type="button" data-copy="クリッピングマスク：讓黑眼珠不超出白眼範圍">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/12.gif" width="158" height="168" alt="描画順 繪圖順序動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">12</span><span class="jp" lang="ja">描画順</span></div>
+              <div class="zh">繪圖順序</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「讓後髮在臉的前後之間切換」</p>
+              <button class="copy" type="button" data-copy="描画順：讓後髮在臉的前後之間切換">複製範例句</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="expression">
+        <div class="sec-head">
+          <h2>表情呈現</h2>
+          <span class="range">13–16</span>
+          <p>眨眼、對嘴、表情切換與顏色</p>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <div class="gif"><img src="assets/13.gif" width="158" height="168" alt="まばたき 眨眼動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">13</span><span class="jp" lang="ja">まばたき</span></div>
+              <div class="zh">眨眼</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「每隔數秒自然眨眼」</p>
+              <button class="copy" type="button" data-copy="まばたき：每隔數秒自然眨眼">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/14.gif" width="158" height="168" alt="リップシンク Lip Sync 對嘴動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">14</span><span class="jp" lang="ja">リップシンク</span></div>
+              <div class="zh">Lip Sync 對嘴</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「配合聲音開合嘴巴」</p>
+              <button class="copy" type="button" data-copy="リップシンク：配合聲音開合嘴巴">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/15.gif" width="158" height="168" alt="表情 表情動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">15</span><span class="jp" lang="ja">表情</span></div>
+              <div class="zh">表情</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「切換笑臉與困擾臉」</p>
+              <button class="copy" type="button" data-copy="表情：切換笑臉與困擾臉">複製範例句</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="gif"><img src="assets/16.gif" width="158" height="168" alt="乗算色・スクリーン色 Multiply／Screen 色動態示範" loading="lazy" decoding="async" /></div>
+            <div class="body">
+              <div class="term"><span class="num">16</span><span class="jp" lang="ja">乗算色・スクリーン色</span></div>
+              <div class="zh">Multiply／Screen 色</div>
+              <p class="say"><span class="say-label">對 AI 講的話</span>「疊加改變頭髮與衣服顏色」</p>
+              <button class="copy" type="button" data-copy="乗算色・スクリーン色：疊加改變頭髮與衣服顏色">複製範例句</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <footer>
+        <p>
+          來源：X <a href="https://x.com/videoai_otaku/status/2131223916412547076" target="_blank" rel="noopener">@videoai_otaku</a>
+          2026-12-11 貼文「Live2D 專門術語 16 選」。GIF 為原影片逐格裁切，中文對照整理自原圖。
+        </p>
+      </footer>
+    </div>
+
+    <script>
+      document.querySelectorAll("button.copy").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var text = btn.getAttribute("data-copy");
+          function done() {
+            var old = btn.textContent;
+            btn.textContent = "已複製";
+            btn.classList.add("done");
+            setTimeout(function () {
+              btn.textContent = old;
+              btn.classList.remove("done");
+            }, 1600);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+          } else {
+            fallback();
+          }
+          function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); done(); } catch (e) {}
+            document.body.removeChild(ta);
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
