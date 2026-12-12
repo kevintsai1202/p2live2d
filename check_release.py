@@ -13,9 +13,15 @@ def verify(pic):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto((Path(__file__).resolve().parent/"output/Studio.html").as_uri())
         # 確認窄螢幕仍可開啟主站與問卷，不會覆蓋目前的角色。
-        for width in (360,1280):
+        assert page.locator('#sam').is_hidden()
+        assert page.locator('html').get_attribute('data-theme')=='dark'
+        page.click('#theme')
+        page.reload()
+        assert page.locator('html').get_attribute('data-theme')=='light'
+        page.click('#theme')
+        for width in (320,360,768,1280):
             page.set_viewport_size({"width":width,"height":800})
-            for href in ("https://aicut.mov/", "https://aicut.mov/survey/"):
+            for href in ("https://aicut.mov/", "https://aicut.mov/survey/", "https://github.com/kevintsai1202/p2live2d"):
                 link=page.locator(f'header a[href="{href}"]')
                 assert link.is_visible() and link.get_attribute("target")=="_blank"
                 link.click(trial=True)
@@ -24,6 +30,10 @@ def verify(pic):
         page.set_input_files("#file", pic)
         page.wait_for_selector("canvas")
         page.evaluate("instance.ready")
+        assert page.locator('#sam').is_hidden()
+        page.click('#theme')
+        assert page.locator('#view canvas').count()==1
+        page.click('#theme')
         print(page.inner_text("#status"))
         assert "無法啟動" not in page.inner_text("#status")
         # 固定姿勢時移動游標不得覆寫方向，恢復追蹤後再測手動校正。

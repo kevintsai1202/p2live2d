@@ -54,11 +54,28 @@ async function locateAuto(square){
  }
  return fitMouth(square,cfg,face);
 }
-// 精細分析僅讀取本機服務。以原圖的等比縮放和留白換算遮罩範圍。
-async function refine(){
- if(location.hostname!=='127.0.0.1'){
-  $('status').textContent='請雙擊專案中的 Studio-SAM3.cmd，再於開啟的工作室上傳圖片。';return;
+// 只有提供本機服務的編輯器才檢查同源端點。純靜態版不探測使用者的電腦。
+function watchSam(){
+ if(document.querySelector('meta[name="sam3-service"]').content!=='on'||location.hostname!=='127.0.0.1')return;
+ let checking=false;
+ // 無法連線、回傳其他網頁或模型不完整時一律維持隱藏。
+ async function refresh(){
+  if(checking||analysing||document.hidden)return;
+  checking=true;
+  try{
+   const response=await fetch('/sam3/health',{cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(5000)});
+   $('sam').hidden=!(response.ok&&(await response.json()).ready===true);
+  }catch{$('sam').hidden=true}
+  finally{checking=false}
  }
+ refresh();
+ document.addEventListener('visibilitychange',refresh);
+ window.addEventListener('focus',refresh);
+ setInterval(refresh,15000);
+}
+// 以原圖的等比縮放和留白換算遮罩範圍。
+async function refine(){
+ if($('sam').hidden||analysing||!sourceImage)return;
  const key=revision,pic=sourceImage,start=Date.now(),c=document.createElement('canvas');
  const scale=Math.min(1,1536/Math.max(pic.width,pic.height));
  c.width=Math.round(pic.width*scale);c.height=Math.round(pic.height*scale);
@@ -68,6 +85,7 @@ async function refine(){
  progress();const timer=setInterval(progress,1000);
  try{
   const response=await fetch('/sam3',{method:'POST',body:await new Promise(resolve=>c.toBlob(resolve))});
+  if(response.status===409){if(key===revision)$('status').textContent='SAM 3 忙碌中，請稍後再試。';return}
   if(!response.ok)throw Error(response.status);
   const {parts,seconds}=await response.json();if(key!==revision)return;
   const cfg=structuredClone(instance.cfg),s=512/Math.max(c.width,c.height);
@@ -103,7 +121,7 @@ async function refine(){
   }
   if(changes.length){cfg.method='SAM 3 · '+changes.join('、');rebuild(cfg)}
   $('status').textContent=(changes.length?cfg.method:'遮罩不確定，保留原定位')+' · '+seconds+' 秒';
- }catch(error){if(key===revision)$('status').textContent='本機分析失敗，保留原設定。請檢查啟動視窗。'}
+ }catch(error){$('sam').hidden=true;if(key===revision)$('status').textContent='本機分析失敗，保留原設定。請檢查啟動視窗。'}
  finally{clearInterval(timer);analysing=false;if(!$('save').disabled)$('sam').disabled=false}
 }
 $('sam').onclick=()=>{$('masks').replaceChildren();refine()};

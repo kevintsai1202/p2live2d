@@ -1,5 +1,17 @@
 <!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>p2live2d · 頭像工作室</title>
+<meta name="theme-color" content="#070b14">
+<meta name="sam3-service" content="off">
+<script>
+// 首次使用深色，在繪製前讀取偏好。禁止儲存時仍可在目前頁面切換。
+function applyTheme(mode){
+ document.documentElement.dataset.theme=mode;
+ document.querySelector('meta[name="theme-color"]').content=mode==='dark'?'#070b14':'#eff2f5';
+}
+let preferred='dark';
+try{if(localStorage.getItem('p2live2d.theme')==='light')preferred='light'}catch{}
+applyTheme(preferred);
+</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eff2f5;color:#192438;font:15px/1.5 "Microsoft JhengHei",system-ui,sans-serif}
 header,main{max-width:1190px;margin:auto;padding:20px 26px}header,.row,nav,label{display:flex;align-items:center;gap:10px}header{justify-content:space-between;padding-top:26px}
@@ -8,25 +20,49 @@ button,select{background:white;border:1px solid #d6dde5;border-radius:10px;paddi
 button:hover,button.on{border-color:#197568;background:#e4f4ef;color:#14584c}button.primary{background:#13675c;color:white;border-color:#13675c}button.primary:hover{background:#0d544b}button:disabled{opacity:.45}
 main{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:20px;padding-top:0}article,aside{background:white;border:1px solid #dee4eb;border-radius:18px;overflow:hidden}
 article{display:flex;flex-direction:column}aside{padding:24px}h2{font-size:17px;margin:0}small,#status,summary{font-size:13px;color:#5d6d82}#status{margin:8px 0 15px;min-height:1.5em}summary{font-weight:bold;cursor:pointer}hr{border:0;border-top:1px solid #e7ebef;margin:19px 0}
-#screen{display:grid;grid-template-columns:100%;place-items:center;flex:1;min-height:360px;background-color:#f9fbfd;background-image:radial-gradient(circle,#d7dee6 1px,transparent 1.2px);background-size:16px;overflow:hidden}
+#screen{display:grid;grid-template-columns:100%;place-items:center;flex:1;min-height:360px;background-color:#f9fbfd;background-image:radial-gradient(circle,#d7dee6 1px,transparent 1.2px);background-size:16px 16px;overflow:hidden}
 #view{width:min(100%,63vh);cursor:crosshair}#view.edit{touch-action:none}#view.edit canvas{touch-action:none!important}
 nav{justify-content:space-between;padding:14px 18px;flex-wrap:wrap}.row{flex-wrap:wrap}.space{justify-content:space-between}.bar{padding:16px 18px;border-top:1px solid #e3e8ec}#poses button{padding:6px 11px;min-width:35px;font-size:14px}#poses{gap:5px}
 input{accent-color:#13675c;min-width:0}input[type=range]{width:100%}.meter{display:grid;grid-template-columns:83px 1fr 43px;gap:8px;margin:15px 0;font-size:14px}output{text-align:right;font-variant-numeric:tabular-nums;color:#17655c}
 #fileName{max-width:16em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}code{display:block;overflow-wrap:anywhere;padding:12px;background:#eff4f5;border-radius:8px;font-size:13px;margin:10px 0}a{color:#13675c}#adjust{padding-top:12px}#adjust select{font-size:14px;width:100%}
 @media(max-width:840px){main{grid-template-columns:1fr}header,main{padding:12px}strong{font-size:18px}button{padding:8px}#view{width:min(100%,48vh)}#screen{min-height:260px}header .row{gap:5px}.logo{display:none}aside{padding:17px}}
-#view:empty::before{content:'請從右上方上傳單人正面圖';display:block;text-align:center;color:#49656b;font-weight:600}
+#view:empty::before{content:'請從上方上傳單人正面圖';display:block;text-align:center;color:#49656b;font-weight:600}
 #dirs{display:grid;grid-template-columns:repeat(3,38px);gap:3px}#dirs button{padding:4px;font-size:18px}
-#view.edit{cursor:crosshair}#preview{padding:10px 0}#preview small{max-width:165px}#preview button.on{background:#13675c;color:white}
+#view.edit{cursor:crosshair}#preview{padding:10px 0}#preview small{display:block;margin-top:6px;max-width:165px}#preview button.on{background:#13675c;color:white}
 header{flex-wrap:wrap}.site-links{margin-right:auto;padding:0 12px;gap:18px;font-size:14px}
 .site-links a{padding:8px 0;text-decoration:none;font-weight:600}
 .site-links a:hover,.site-links a:focus-visible{text-decoration:underline;text-underline-offset:4px}
 @media(max-width:720px){.site-links{order:3;width:100%;justify-content:flex-start;padding:0;border-top:1px solid #d6dde5}header{row-gap:6px}}
+#theme{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;white-space:nowrap}
+#theme svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+[data-theme=dark] .moon,[data-theme=light] .sun{display:none}
+:focus-visible{outline:3px solid #0284c7;outline-offset:3px}
+html[data-theme=dark]{color-scheme:dark;--bg:#070b14;--panel:#10182b;--stroke:#293850;--fg:#f8fafc;--soft:#cbd5e1;--cyan:#38bdf8;--gold:#f59e0b;background:var(--bg)}
+[data-theme=dark] body{min-height:100vh;color:var(--fg);background:radial-gradient(ellipse at 15% 12%,#a855f729,transparent 36%),radial-gradient(ellipse at 86% 18%,#38bdf826,transparent 38%),var(--bg);background-attachment:fixed}
+[data-theme=dark] :is(article,aside){background:rgba(16,24,43,.93);border-color:var(--stroke);box-shadow:0 16px 42px #0003}
+[data-theme=dark] .logo{background:linear-gradient(135deg,#a855f7,#38bdf8);color:#070b14}
+[data-theme=dark] :is(hr,.bar,.site-links){border-color:var(--stroke)}
+[data-theme=dark] :is(button,select){background:#172439;border-color:#364862;color:var(--fg)}
+[data-theme=dark] :is(button:hover:not(:disabled),button.on,#preview button.on){background:#133551;color:#9ee2ff;border-color:var(--cyan)}
+[data-theme=dark] button.primary{background:var(--gold);color:#160e01;border-color:var(--gold)}
+[data-theme=dark] button.primary:hover:not(:disabled){background:#fbbf24;color:#160e01;border-color:#fbbf24}
+[data-theme=dark] :is(a,output){color:var(--cyan)}
+[data-theme=dark] :is(small,summary,#status),[data-theme=dark] #view:empty::before{color:var(--soft)}
+[data-theme=dark] summary:hover,[data-theme=dark] summary::marker{color:var(--cyan)}
+[data-theme=dark] code{background:#080f1e;color:#bfe9ff;border:1px solid var(--stroke)}
+[data-theme=dark] input{accent-color:var(--cyan)}
+[data-theme=dark] #screen{background-color:#0d1424;background-image:radial-gradient(circle,#243048 1px,transparent 1.2px)}
+@media(max-width:840px){#theme{padding:8px}}
+@media(max-width:915px){header{display:grid;grid-template-columns:1fr auto}header .row{display:contents}header strong{grid-column:1}#theme{grid-column:2;grid-row:1;justify-self:end}.site-links{grid-column:1/-1;grid-row:2;order:initial;justify-content:flex-start;padding:0;gap:16px}#open,#save{grid-row:3}#save{min-width:112px}}
 </style>
 <header><strong><span class="logo">◕</span>頭像工作室</strong>
 <nav aria-label="AI Cut Movie" class="site-links">
 <a href="https://aicut.mov/" target="_blank" rel="noopener noreferrer">aicut.mov 主站</a>
 <a href="https://aicut.mov/survey/" target="_blank" rel="noopener noreferrer">課前問卷</a>
-</nav><div class="row"><button id="open">＋ 上傳圖片</button><button class="primary" id="save" disabled>匯出 JS ↓</button></div></header>
+<a href="https://github.com/kevintsai1202/p2live2d" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+</nav><div class="row"><button id="theme" type="button">
+<svg aria-hidden="true" viewBox="0 0 24 24"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
+<span id="themeLabel"></span></button><button id="open">＋ 上傳圖片</button><button class="primary" id="save" disabled>匯出 JS ↓</button></div></header>
 <main><article>
 <nav><b id="fileName">預覽</b><label><input id="follow" type="checkbox" checked>跟隨滑鼠</label></nav>
 <div id="screen"><div id="view"></div></div>
@@ -35,7 +71,7 @@ header{flex-wrap:wrap}.site-links{margin-right:auto;padding:0 12px;gap:18px;font
 </article>
 <aside><div class="row space"><h2>動作設定</h2><button id="reset">重設</button></div>
 <div id="status" role="status"></div>
-<button id="sam" disabled>SAM 3 精細分析</button><small id="masks"></small><div class="row space" id="preview"><div id="dirs"></div><div><button id="resume">恢復追蹤</button><small>點方向鎖定姿勢</small></div></div>
+<button id="sam" hidden disabled>SAM 3 精細分析</button><small id="masks"></small><div class="row space" id="preview"><div id="dirs"></div><div><button id="resume">恢復追蹤</button><small>點方向鎖定姿勢</small></div></div>
 <details><summary>頭部轉向與頸部支點</summary><div id="orientation"></div></details><hr>
 <details id="hairPanel"><summary>頭髮物理與範圍校正</summary>
 <label><input id="paint" type="checkbox">顯示髮區並暫停動作</label>
@@ -63,12 +99,23 @@ __ORT__
 __DETECT__
 __PLAYER__
 const $=id=>document.getElementById(id);
+// 按鈕標示下一個可切換的主題，切換時保留畫布與所有設定。
+function labelTheme(){
+ $('themeLabel').textContent=document.documentElement.dataset.theme==='dark'?'淺色模式':'夜間模式';
+}
+labelTheme();
+$('theme').onclick=()=>{
+ const mode=document.documentElement.dataset.theme==='dark'?'light':'dark';
+ applyTheme(mode);labelTheme();
+ try{localStorage.setItem('p2live2d.theme',mode)}catch{}
+};
 __YUNET__
 // 載入前避免點擊尚未建立的播放器。
 document.querySelector('main').inert=true;
 const sample='data:audio/wav;base64,__SAMPLE__';
 let analysing=false;
 let instance,original,asset,defaults,clip=sample,revision=0,drag=null;
+watchSam();
 // 僅移除從畫布四周能抵達的近白像素，保留內部高光。
 function background(){
  const c=document.createElement('canvas');c.width=c.height=768;

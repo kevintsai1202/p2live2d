@@ -1,6 +1,8 @@
 """只在本機執行的選用 SAM 3 工作室。圖片只留在記憶體，不提供任意檔案存取。"""
 import base64
 import io
+import hashlib
+from functools import lru_cache
 import json
 import sys
 import threading
@@ -12,6 +14,47 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 busy = threading.Lock()
+
+
+# 固定目前支援的 INT8 版本，避免將空檔或下載不完整的權重視為可用。
+CHECKSUMS = {
+    "decoder_int8.onnx": "d721e7b643bb3ee2c48a59d520401c035c702cfbb13cb7f50fa103f0beb27af8",
+    "text_encoder_int8.onnx": "c0baf8a4165ecc4039bee9389903723e74a68d617d685a4f1dbfc21c58bb4121",
+    "tokenizer.json": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35",
+    "vision_encoder_int8.onnx": "1a688329a8be3ae32d5f0bbf20657faac5a38e257fa30e8f5469a7e513a0b51c",
+}
+
+
+@lru_cache(maxsize=1)
+def validate_files(files):
+    """僅在權重異動時重新驗證，健康檢查不執行推論。"""
+    import cv2
+    import portrait
+    if 'CPUExecutionProvider' not in portrait.ort.get_available_providers():
+        return False
+    for path, _, _ in files:
+        digest = hashlib.sha256()
+        with path.open('rb') as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                digest.update(chunk)
+        if digest.hexdigest() != CHECKSUMS[path.name]:
+            return False
+    return True
+
+
+def sam_ready():
+    """檢查後端相依套件及實際推論用的模型檔，失敗時保留快速模式。"""
+    try:
+        import portrait
+        files = []
+        for name in CHECKSUMS:
+            path = portrait.ROOT / 'weights' / name
+            stat = path.stat()
+            files.append((path, stat.st_size, stat.st_mtime_ns))
+        return validate_files(tuple(files))
+    except Exception as error:
+        print('SAM 3 尚未就緒', error, flush=True)
+        return False
 
 
 def analyse(payload):
@@ -49,10 +92,16 @@ class Handler(BaseHTTPRequestHandler):
     """只允許同源編輯器呼叫，拒絕跨站和並行的模型要求。"""
 
     def do_GET(self):
-        """只提供編輯器。"""
-        if self.headers.get('Host') != self.server.address or self.path not in ('/', '/Studio.html'):
+        """只在本機服務標記可探測的功能，回覆不包含路徑和檔案內容。"""
+        if self.headers.get('Host') != self.server.address:
             return self.send_error(404)
-        self.send_body('text/html; charset=utf-8', (ROOT/'output/Studio.html').read_bytes())
+        if self.path == '/sam3/health':
+            return self.send_body('application/json', json.dumps({'ready': sam_ready()}).encode())
+        if self.path not in ('/', '/Studio.html'):
+            return self.send_error(404)
+        page = (ROOT/'output/Studio.html').read_bytes()
+        self.send_body('text/html; charset=utf-8', page.replace(
+            b'name="sam3-service" content="off"', b'name="sam3-service" content="on"', 1))
 
     def do_POST(self):
         """限定記憶體內的 PNG，發生錯誤時保留前端快速結果。"""
