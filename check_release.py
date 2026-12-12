@@ -35,7 +35,18 @@ def verify(pic):
         page.locator('#physics input').nth(2).fill('43')
         page.locator("#lips").evaluate("el=>el.parentElement.open=true")
         page.locator("#lips input").nth(1).fill("24")
+        # 測試清底預覽不會隨播放或匯出殘留。
+        page.locator('[data-key=clean]').fill('112')
+        page.check('#cleanPreview')
+        page.click('#fine summary')
+        page.select_option('#part',index=2)
+        page.locator('[data-key=angle]').fill('-9')
+        page.locator('#orientation').evaluate('el=>el.parentElement.open=true')
+        page.locator('[data-key=guard]').fill('85')
+        page.locator('[data-key=maxAngle]').fill('21')
+        page.click('#fine summary')
         page.click('[data-name="A"]')
+        assert not page.is_checked('#cleanPreview')
         page.wait_for_function("instance.state.height>.5")
         with page.expect_download() as download:
             page.click("#save")
@@ -46,6 +57,8 @@ def verify(pic):
         page.add_script_tag(content=script)
         page.evaluate("window.actor=TalkingAvatar.mount('#guide');actor.ready")
         assert page.evaluate("actor.cfg.teeth===24")
+        assert page.evaluate("actor.cfg.guard===85 && actor.cfg.maxAngle===21")
+        assert page.evaluate("actor.cfg.mouth.angle===-9 && actor.cfg.mouth.clean===112")
         assert page.evaluate("actor.cfg.pivotY")==pivot
         assert page.evaluate("actor.cfg.hair")==mask
         assert page.evaluate("actor.cfg.swing===43")

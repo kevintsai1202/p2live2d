@@ -35,8 +35,8 @@ input{accent-color:#13675c;min-width:0}input[type=range]{width:100%}.meter{displ
 <div class="row"><select id="brush" aria-label="校正工具"><option value="add">補選頭髮</option><option value="erase">固定區域</option><option value="pivot">移動頸軸</option></select><button id="autoHair">重估髮區</button></div>
 <label>筆刷大小<input type="range" min="4" max="46" value="14" id="penSize"></label><div id="physics"></div></details><hr>
 <div id="motion"></div><hr>
-<details><summary>嘴部分層 · 上唇、牙齒與舌頭</summary><div id="lips"></div><small>選 A 或 E 預覽。設為 0 可隱藏牙齒或舌頭。</small></details><hr>
-<details id="fine"><summary>五官校正 · 拖曳眼睛與嘴巴</summary><div id="adjust"><select id="part" aria-label="選擇部位"><option>畫面左眼</option><option>畫面右眼</option><option>嘴巴</option></select><div id="sliders"></div><small>校正時暫停追蹤，收合後恢復。</small></div></details>
+<details id="lipPanel"><summary>嘴部分層 · 上唇、牙齒與舌頭</summary><div id="lips"></div><label><input type="checkbox" id="cleanPreview">預覽無嘴底圖</label><small>清除範圍若碰到鬍鬚，請往左調。取消預覽可還原嘴型。</small><small>選 A 或 E 預覽。設為 0 可隱藏牙齒或舌頭。</small></details><hr>
+<details id="fine"><summary>五官校正 · 拖曳眼睛與嘴巴</summary><div id="adjust"><select id="part" aria-label="選擇部位"><option>畫面左眼</option><option>畫面右眼</option><option>嘴巴</option></select><div id="sliders"></div><small>校正時暫停追蹤。選「嘴巴」後拖曳兩端紅點調整嘴角，中間可拖動整張嘴。</small></div></details>
 <hr><label><input type="checkbox" id="remove">清除邊緣連通的白底</label>
 <small>白色衣物或臉部若被清除，請取消勾選。</small>
 <hr><h2>放進自己的網頁</h2><small>將下載的 avatar.js 放在網頁旁，貼上這兩行。</small>
@@ -108,21 +108,23 @@ function rebuild(config){
  setupRig();editMode();$('follow').checked=instance.cfg.follow;
  $('motion').replaceChildren();
  for(const row of [['turn','轉頭幅度',0,100],['gaze','眼球幅度',0,100],['blink','眨眼間隔',1,12],['breath','呼吸幅度',0,100],['opening','張嘴幅度',10,130],['chin','下巴位置',1,510],['radius','轉向範圍',70,135]])meter($('motion'),instance.cfg,...row);
+ $('cleanPreview').checked=false;
  $('lips').replaceChildren();
  for(const row of [['lift','上唇抬升',0,40],['teeth','露齒量',0,80],['tongue','舌頭高度',0,75]])meter($('lips'),instance.cfg,...row);
+ meter($('lips'),instance.cfg.mouth,'clean','清除範圍',60,160);
  adjust();pose('');
 }
 function meter(parent,obj,key,title,min,max){
  const l=document.createElement('label');l.className='meter';l.textContent=title;
- const i=document.createElement('input'),v=document.createElement('output');i.type='range';i.min=min;i.max=max;i.value=Math.round(obj[key]);
- v.textContent=i.value+(key==='blink'?' 秒':['response','delay'].includes(key)?'ms':'');i.oninput=()=>{obj[key]=Number(i.value);v.textContent=i.value+(key==='blink'?' 秒':['response','delay'].includes(key)?'ms':'')};
+ const i=document.createElement('input'),v=document.createElement('output');i.dataset.key=key;i.type='range';i.min=min;i.max=max;i.value=Math.round(obj[key]);
+ v.textContent=i.value+(key==='blink'?' 秒':['response','delay'].includes(key)?'ms':['angle','maxAngle'].includes(key)?'°':'');i.oninput=()=>{obj[key]=Number(i.value);v.textContent=i.value+(key==='blink'?' 秒':['response','delay'].includes(key)?'ms':['angle','maxAngle'].includes(key)?'°':'')};
  l.append(i,v);parent.append(l);
 }
 function parts(){return [...instance.cfg.eyes,instance.cfg.mouth]}
 function adjust(){
  const p=parts()[$('part').selectedIndex],panel=$('sliders');panel.replaceChildren();
  if(p.w)p.iris??=100;
- const fields=p.r?[['r','半寬',3,120],['smile','嘴角弧度',-28,40]]:[['w','半寬',3,100],['h','半高',2,90],['iris','虹膜大小',65,135]];
+ const fields=p.r?[['r','半寬',3,120],['smile','嘴角弧度',-28,40],['angle','嘴巴角度',-45,45]]:[['w','半寬',3,100],['h','半高',2,90],['iris','虹膜大小',65,135]];
  for(const row of [['x','水平位置',1,511],['y','垂直位置',1,511],...fields])meter(panel,p,...row);
  if(p.color){
   const label=document.createElement('label'),input=document.createElement('input');input.type='color';input.value=p.color;
@@ -170,12 +172,31 @@ function paintAt(x,y){
 // 參數寫入播放器本身，預覽與匯出共用。
 function setupRig(){
  for(const [id,rows] of [
- ['orientation',[['yaw','水平轉向',0,130],['pitch','上下點頭',0,130],['tilt','左右歪頭',0,100],['perspective','臉部透視',0,110],['response','跟隨時間',60,450],['pivotX','頸軸 X',0,512],['pivotY','頸軸 Y',0,512]]],
+ ['orientation',[['guard','臉型保護',0,100],['maxAngle','最大轉角',5,45],['yaw','水平轉向',0,130],['pitch','上下點頭',0,130],['tilt','左右歪頭',0,100],['perspective','臉部透視',0,110],['response','跟隨時間',60,450],['pivotX','頸軸 X',0,512],['pivotY','頸軸 Y',0,512]]],
  ['physics',[['hairFollow','頭髮跟隨',0,100],['delay','延遲時間',40,400],['swing','髮尾擺幅',0,100],['bounce','回彈強度',0,100],['damping','阻尼',0,100],['wind','微風',0,100]]]]){
   $(id).replaceChildren();for(const row of rows)meter($(id),instance.cfg,...row);
  }
 }
 $('part').onchange=adjust;
+// 離開底圖預覽或切換口型時，避免預覽狀態遮住說話動作。
+function exitClean(){
+ $('cleanPreview').checked=false;instance?.cleanPreview(false);
+}
+$('lipPanel').ontoggle=()=>{if(!$('lipPanel').open)exitClean()};
+$('cleanPreview').onchange=()=>instance.cleanPreview($('cleanPreview').checked);
+// 在局部旋轉後求左右嘴角，拖曳時讓對側端點固定。
+function lipCorner(m,side){
+ const t=m.angle*Math.PI/180;
+ return [m.x+side*m.r*Math.cos(t)+m.smile*Math.sin(t),m.y+side*m.r*Math.sin(t)-m.smile*Math.cos(t)];
+}
+// 重新求出中心、半寬與角度，將弧度沿法線加回中心。
+function moveCorner(x,y){
+ const m=instance.cfg.mouth,[ax,ay]=drag.anchor,sign=drag.side;
+ const t=Math.max(-Math.PI/4,Math.min(Math.PI/4,Math.atan2(sign*(y-ay),Math.max(1,sign*(x-ax)))));
+ m.r=Math.max(3,Math.min(120,Math.hypot(x-ax,y-ay)/2));m.angle=t*180/Math.PI;
+ m.x=Math.max(1,Math.min(511,ax+sign*m.r*Math.cos(t)-m.smile*Math.sin(t)));m.y=Math.max(1,Math.min(511,ay+sign*m.r*Math.sin(t)+m.smile*Math.cos(t)));
+ adjust();
+}
 function point(ev){
  const r=instance.canvas.getBoundingClientRect();
  return [(ev.clientX-r.left)/r.width*512,(ev.clientY-r.top)/r.height*512].map(v=>Math.max(1,Math.min(511,v)));
@@ -184,10 +205,19 @@ $('view').onpointerdown=e=>{
  if($('paint').checked){drag='brush';$('view').setPointerCapture(e.pointerId);paintAt(...point(e));return}
  if(!$('fine').open)return;
  const [x,y]=point(e),dist=parts().map(p=>Math.hypot(x-p.x,y-p.y));
+ const m=instance.cfg.mouth;
+ if($('part').selectedIndex===2){
+  for(const side of [-1,1]){
+   const [u,v]=lipCorner(m,side);
+   if(Math.hypot(u-x,v-y)<Math.min(11,m.r*.7)){
+    drag={side,anchor:lipCorner(m,-side)};$('view').setPointerCapture(e.pointerId);return;
+   }
+  }
+ }
  const idx=dist.indexOf(Math.min(...dist));if(dist[idx]>65)return;
  $('part').selectedIndex=idx;drag=parts()[idx];$('view').setPointerCapture(e.pointerId);adjust();
 };
-$('view').onpointermove=e=>{if(drag==="brush"){paintAt(...point(e));return}if(drag){[drag.x,drag.y]=point(e);adjust()}};
+$('view').onpointermove=e=>{if(drag==="brush"){paintAt(...point(e));return}if(drag?.anchor){moveCorner(...point(e));return}if(drag){[drag.x,drag.y]=point(e);adjust()}};
 $('view').onlostpointercapture=()=>drag=null;
 $('remove').onchange=()=>rebuild(instance.cfg);
 $('reset').onclick=()=>{$('remove').checked=false;$('status').textContent=defaults.method;rebuild(defaults)};
@@ -197,6 +227,7 @@ $('blinkNow').onclick=()=>{$('fine').open=false;$('paint').checked=false;editMod
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;const src=URL.createObjectURL(f);try{await loadImage(src,f.name)}finally{URL.revokeObjectURL(src);$('file').value=''}};
 function pose(name){
+ exitClean();
  instance.stop();instance.pose(name);for(const b of $('poses').children)b.classList.toggle('on',b.dataset.name===name);
 }
 for(const n of ['','A','I','U','E','O']){

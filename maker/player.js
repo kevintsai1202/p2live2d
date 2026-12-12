@@ -135,13 +135,53 @@ function mountAvatar(host,asset,initial,options={}){
   pen.drawImage(patch,dx-e.w,dy-e.h,2*e.w,2*e.h);
   pen.restore();
  }
- // 上下唇各自取樣原圖，從口縫向外遞減位移，固定嘴角及下巴。
- function lips(x,w,seam,gap,up,down,lift){
-  for(let dx=-w;dx<w;dx+=.75){
-   const sy=seam(dx),d=gap(dx),a=d*lift,b=d-a;
-   pen.drawImage(image,(x+dx)*K,(sy-up)*K,K,up*K,x+dx,sy-up,1,up-a);
-   pen.drawImage(image,(x+dx)*K,sy*K,K,down*K,x+dx,sy+b,1,down-b);
+ // 原圖只在校正改變時重新取樣。以嘴角連線為水平軸，建立無嘴底圖。
+ let lipCache,showBase=false;
+ const m=cfg.mouth;
+ m.angle??=0;m.clean??=100;
+ // 依嘴角弧度修正唇縫，動態口型可變窄，清底範圍始終使用原寬。
+ function lipCurve(t){return -m.smile*(cfg.muzzle?Math.abs(t):t*t)}
+ // 以唇線上下兩側像素漸變填補，保留周圍皮膚、法令紋及透明度。
+ function prepareLips(){
+  const {x,y,r,angle,smile,clean}=m,key=[x,y,r,angle,smile,clean].join();
+  if(lipCache?.key===key)return lipCache;
+  const scale=clean*.01,extent=r*(cfg.muzzle?1.02:cfg.big?1.4:1.21)*scale+1,pad=extent+Math.abs(smile)*2+4;
+  const size=Math.ceil(2*pad*K),center=size/2,base=document.createElement('canvas');
+  base.width=base.height=size;
+  const q=base.getContext('2d'),rot=angle*Math.PI/180;
+  q.translate(center,center);q.rotate(-rot);q.drawImage(image,-x*K,-y*K);
+  const src=q.getImageData(0,0,size,size),pixels=src.data;
+  const clear=q.createImageData(size,size),rgba=clear.data;
+  for(let i=0;i<size;i++){
+   const u=(i+.5-center)/K,t=u/extent;
+   if(Math.abs(t)>=1)continue;
+   const mid=center+K*lipCurve(clamp(u/r,-1,1));
+   const reach=Math.max(2,K*r*scale*(cfg.glasses?.215:cfg.muzzle?.22:cfg.big?.56:.39))*(1-.55*t*t);
+   const lo=clamp(Math.floor(mid-reach),0,size-1),hi=clamp(Math.ceil(mid+reach),0,size-1);
+   for(let j=lo;j<=hi;j++){
+    const v=(j-mid)/reach,idx=4*(j*size+i),f=clamp(.5+.5*v,0,1);
+    const a=4*(lo*size+i),b=4*(hi*size+i);
+    for(let k=0;k<3;k++)rgba[idx+k]=pixels[a+k]*(1-f)+pixels[b+k]*f;
+    rgba[idx+3]=pixels[idx+3]*smooth((1-Math.abs(v))*4)*smooth((1-Math.abs(t))*12);
+   }
   }
+  q.putImageData(clear,0,0);
+  return lipCache={key,base,center,rot};
+ }
+ // 沿開口外緣繪製唇色，縮口時兩個嘴角一起移動。
+ function lips(w,H,upper,gap){
+  if(cfg.muzzle||cfg.big)return;
+  pen.save();pen.lineCap='round';
+  for(const sign of [-1,1]){
+   pen.beginPath();
+   for(let i=-24;i<=24;i++){
+    const u=w*i/24;
+    pen.lineTo(u,upper(u)+(sign>0?gap(u):0)+sign*.035*w*(1-(i/24)**2));
+   }
+   pen.lineWidth=Math.max(.5,Math.min(.115*w,H*.36));
+   pen.strokeStyle=sign>0?'rgba(201,94,85,.52)':'rgba(157,67,61,.52)';pen.stroke();
+  }
+  pen.restore();
  }
  // 以開口路徑裁切舌頭，舌尖跟隨下唇升降。
  function tongue(x,y,w,H){
@@ -157,21 +197,35 @@ function mountAvatar(host,asset,initial,options={}){
   for(let u=w;u>=-w;u-=.5)pen.lineTo(x+u,upper(u)+depth*(1-(u/w)**2));
   pen.fillStyle='#fff4e4';pen.fill();
  }
- // 依口型合成口腔與各部位，閉嘴時保留原畫。
+ // 牙齒、舌頭與口腔共用嘴角座標。閉嘴時完整還原原圖。
  function mouth(){
-  if(height<.018)return;
-  const {x,y,r,smile}=cfg.mouth,w=r*width,lift=cfg.lift*.01;
+  if(!showBase&&height<.018)return;
+  const {x,y,r}=m,{base,center,rot}=prepareLips();
+  pen.save();pen.translate(x,y);pen.rotate(rot);
+  pen.globalAlpha=showBase?1:smooth(height/.13);
+  pen.drawImage(base,-center/K,-center/K,2*center/K,2*center/K);
+  pen.globalAlpha=1;
+  if(showBase){pen.restore();return}
+  const w=r*width,lift=cfg.lift*.01;
   const H=height*cfg.opening*.01*Math.min(r*.98,Math.max(4,(cfg.chin-y)*.46));
-  const seam=u=>y-smile*(cfg.muzzle?Math.abs(u/r):(u/r)**2);
   const gap=u=>H*Math.pow(Math.max(0,1-(u/w)**2),width<.8?.6:1.1);
-  const upper=u=>seam(u)-gap(u)*lift;
-  lips(x,w,seam,gap,Math.max(H*lift+1,r*.35),Math.max(H+1,(cfg.chin-y)*.87),lift);
-  pen.save();pen.beginPath();
-  for(let u=-w;u<w;u+=.5)pen.lineTo(x+u,upper(u)-.3);
-  for(let u=w;u>=-w;u-=.5)pen.lineTo(x+u,upper(u)+gap(u)+.3);
-  pen.closePath();pen.fillStyle='#652331';pen.strokeStyle='#411a1e';pen.lineWidth=Math.max(.65,r*.046);
+  const upper=u=>lipCurve(u/w)*width-gap(u)*lift;
+  // 動物的笑線連到鼻吻，窄口時用兩側短線銜接原來的嘴角。
+  if(cfg.muzzle){
+   pen.strokeStyle='#1a1111';pen.lineWidth=Math.max(.7,r*.12);pen.lineCap='round';
+   for(const side of [-1,1]){
+    pen.beginPath();pen.moveTo(side*w,upper(side*w));
+    pen.quadraticCurveTo(side*(r+w)/2,lipCurve(1)+r*.05,side*r*1.02,lipCurve(1)-r*.015);
+    pen.stroke();
+   }
+  }
+  lips(w,H,upper,gap);
+  pen.beginPath();
+  for(let i=-32;i<=32;i++){const u=w*i/32;pen.lineTo(u,upper(u)-.2)}
+  for(let i=32;i>=-32;i--){const u=w*i/32;pen.lineTo(u,upper(u)+gap(u)+.2)}
+  pen.closePath();pen.fillStyle='#652331';pen.strokeStyle='#411a1e';pen.lineWidth=Math.max(.55,r*.038);
   pen.fill();pen.stroke();pen.clip();
-  tongue(x,y+H*(1-lift),w,H);teeth(x,w,r,H,upper);pen.restore();
+  tongue(0,H*(1-lift),w,H);teeth(0,w,r,H,upper);pen.restore();
  }
  // 上下眼皮以眼周色合攏，保留鏡框外緣。
  function eyelid(e,b){
@@ -196,7 +250,7 @@ function mountAvatar(host,asset,initial,options={}){
  // 以 128×128 的權重圖記錄髮絲與衣物，僅存入可攜式字串。
  const N=128,step=size/N,spring=[0,0,0],speed=[0,0,0];
  const [first,last]=cfg.eyes,span=Math.max(14,last.x-first.x);
- const settings={yaw:100,pitch:78,tilt:50,perspective:70,response:165,
+ const settings={guard:80,maxAngle:22,yaw:100,pitch:78,tilt:50,perspective:70,response:165,
   pivotX:(first.x+last.x)/2,pivotY:Math.min(510,cfg.chin+.18*span),
   hairFollow:80,delay:150,swing:35,bounce:30,damping:65,wind:10};
  for(const [k,v] of Object.entries(settings))cfg[k]??=Math.round(v);
@@ -231,11 +285,13 @@ function mountAvatar(host,asset,initial,options={}){
    const root=neck*side*border*(1-body);
    // 只讓髮區及相鄰少數格點參與，防止模糊後的極小權重拖動衣角。
    const h=smooth(soft[4*idx+3]/165)*border*(1-body);
+   // 臉頰與下顎盡量共用剛體旋轉，混合區延伸到脖子。
+   const core=smooth((1.46-Math.abs(u))/.47)*smooth((v+1.65)/.8)*smooth((cfg.chin+.2*d-y)/(.36*d))*border*(1-body);
    const face=Math.max(0,1-(u/1.32)**2-(v/1.55)**2)*root;
    const length=clamp((v+.75)/1.9,0,1);
    const weight=Math.max(root,h*.64);
-   if(weight>.0001)bottom=j;
-   nodes.push({x,y,u,face,h,length,weight,dx:0,dy:0});
+   if(weight>.0001||core>0)bottom=j;
+   nodes.push({x,y,u,core,face,h,length,weight,dx:0,dy:0});
   }
   mesh={nodes,d,cx,cy,hair:cfg.hair,cloth:cfg.cloth,H:Math.min(size,(bottom+1)*step)};
  }
@@ -257,20 +313,26 @@ function mountAvatar(host,asset,initial,options={}){
  function turn(){
   buildMesh();
   if(debug||!cfg.turn)return;
-  const {nodes,d,H}=mesh,power=cfg.turn*.01,X=head[0]*power,Y=head[1]*power;
+  // 將水平、垂直合成角度限制在同一圓內，避免斜向時兩軸同時過量。
+  const {nodes,d,H}=mesh,guard=cfg.guard*.01;
+  const amount=Math.hypot(head[0]*cfg.yaw*.01,head[1]*cfg.pitch*.01);
+  const power=Math.min(cfg.turn*.01,cfg.maxAngle/(35*Math.max(.01,amount)));
+  const X=head[0]*power,Y=head[1]*power;
   const yaw=X*cfg.yaw*.01,pitch=Y*cfg.pitch*.01,roll=X*cfg.tilt*.00185;
   const cos=1-Math.cos(roll),sin=Math.sin(roll),follow=cfg.hairFollow*.01;
   let motion=0;
   for(const n of nodes){
-   if(!n.weight)continue;
+   if(!n.weight&&!n.core)continue;
    const {x,y,u,face,weight,h,length}=n;
    const delay=spring[0]*(1-length)+spring[1]*length*(1-length)+spring[2]*length*length-head[0];
    const sway=h*power*(clamp(delay,-1,1)*cfg.swing*.0035+wind)*(.32+length)*follow;
    const rx=x-cfg.pivotX,ry=Math.min(y-cfg.pivotY,0);
-   const base=weight*(1-h*(1-follow)*.65);
-   const depth=face*cfg.perspective*.01;
-   n.dx=K*(base*(rx*cos-ry*sin+d*.12*yaw)+d*(depth*(yaw*.177+u*yaw*yaw*.075)+sway));
-   n.dy=K*(base*(rx*sin+ry*cos+d*.11*pitch)+d*(depth*pitch*.09+sway*u*.13));
+   const blend=n.core*guard;
+   const base=weight*(1-h*(1-follow)*.65)*(1-blend)+blend;
+   const depth=face*cfg.perspective*.01*(1-.68*guard);
+   const drift=sway*(1-blend);
+   n.dx=K*(base*(rx*cos-ry*sin+d*.12*yaw)+d*(depth*(yaw*.177+u*yaw*yaw*.075)+drift));
+   n.dy=K*(base*(rx*sin+ry*cos+d*.11*pitch)+d*(depth*pitch*.09+drift*u*.13));
    motion=Math.max(motion,Math.abs(n.dx),Math.abs(n.dy));
   }
   if(motion<.015)return;
@@ -281,7 +343,7 @@ function mountAvatar(host,asset,initial,options={}){
    const row=Math.floor(y/step)*(N+1),f=(y%step)/step;
    for(let col=0;col<N;col++){
     const k=row+col,a=nodes[k],b=nodes[k+1],c=nodes[k+N+1],e=nodes[k+N+2];
-    if(!(a.weight+b.weight+c.weight+e.weight))continue;
+    if(!(a.weight+b.weight+c.weight+e.weight+a.core+b.core+c.core+e.core))continue;
     const dx=a.dx+(c.dx-a.dx)*f,dy=a.dy+(c.dy-a.dy)*f;
     const sx=(b.dx+(e.dx-b.dx)*f-dx)/step,sy=(b.dy+(e.dy-b.dy)*f-dy)/step;
     for(let j=0;j<step;j++){
@@ -319,7 +381,7 @@ function mountAvatar(host,asset,initial,options={}){
   height+=(s[1]*(manual?1:.38+.62*level)-height)*ease;width+=(s[0]-width)*ease;
   // 呼吸只需重繪最終變換，靜止時重用已生成的臉部像素。
   const {hair,cloth,...params}=cfg;
-  const signature=JSON.stringify([params,debug,paintMode,b,wind.toFixed(3),...spring.map(x=>x.toFixed(3)),height.toFixed(3),width.toFixed(3),...head.map(x=>x.toFixed(3)),...eyes.map(x=>x.toFixed(3))]);
+  const signature=JSON.stringify([params,debug,paintMode,showBase,b,wind.toFixed(3),...spring.map(x=>x.toFixed(3)),height.toFixed(3),width.toFixed(3),...head.map(x=>x.toFixed(3)),...eyes.map(x=>x.toFixed(3))]);
   dirty=signature!==previous||previousHair!==hair||previousCloth!==cloth;
   previous=signature;previousHair=hair;previousCloth=cloth;
   if(dirty){
@@ -334,8 +396,14 @@ function mountAvatar(host,asset,initial,options={}){
   ctx.drawImage(layer,0,0);
   if(debug){
    ctx.scale(K,K);ctx.lineWidth=1.5;
-   if(paintMode)guides();else for(const e of [...cfg.eyes,cfg.mouth]){
-    ctx.beginPath();ctx.ellipse(e.x,e.y,e.w||e.r,e.h||e.r*.46,0,0,7);ctx.strokeStyle=e.r?'#e64075':'#009cbe';ctx.stroke();
+   if(paintMode)guides();else if(!showBase)for(const e of [...cfg.eyes,cfg.mouth]){
+    ctx.beginPath();ctx.ellipse(e.x,e.y,e.w||e.r,e.h||e.r*.46,(e.angle||0)*Math.PI/180,0,7);ctx.strokeStyle=e.r?'#e64075':'#009cbe';ctx.stroke();
+    if(e.r){
+     ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.angle*Math.PI/180);
+     ctx.fillStyle='#c11c56';
+     for(const side of [-1,1]){ctx.beginPath();ctx.arc(side*e.r,-e.smile,2.5,0,7);ctx.fill()}
+     ctx.restore();
+    }
    }
   }
   request=requestAnimationFrame(draw);
@@ -349,6 +417,7 @@ function mountAvatar(host,asset,initial,options={}){
  image.src=asset;
  const ready=image.decode().then(()=>{pen.scale(K,K);draw(performance.now())});
  return {ready,play,stop,look,destroy,canvas,cfg,blink(){blink=performance.now()},pose(name){manual=poses[name]?name:''},
+  cleanPreview(on){showBase=on},
   edit(on,paint=false){debug=on;paintMode=paint;locked=false;center()},
   preview(x,y){locked=x!=null;look(x??0,y??0)},get playing(){return !!audio&&!audio.paused},get state(){return {head:[...head],hair:[...spring],eyes:[...eyes],shape,height}}};
 }

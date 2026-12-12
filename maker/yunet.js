@@ -28,7 +28,7 @@ async function landmarks(square){
    }));
    const d=b.x-a.x,x=(l.x+r.x)/2,y=(l.y+r.y)/2,cy=(a.y+b.y)/2;
    if(d>12&&Math.abs(b.y-a.y)<d*.55&&r.x>l.x&&y>cy+.29*d&&y<cy+1.6*d&&a.x>0&&b.x<512&&cy>0&&y<512)
-    best={score,a,b,x,y,cy,d,r:(r.x-l.x)/2};
+    best={score,a,b,x,y,cy,d,angle:Math.atan2(r.y-l.y,r.x-l.x),r:(r.x-l.x)/2};
   }
  }
  return best;
@@ -38,7 +38,7 @@ async function locateAuto(square){
  const cfg=locate(square);cfg.radius=100;
  let face;
  try{face=await landmarks(square);if(face?.d<55)face=await zoomFace(square,face)}catch(error){console.warn(error);cfg.method='YuNet 無法啟動，改用像素估算'}
- if(!face){cfg.method??='卡通備援 · 請檢查五官';return cfg}
+ if(!face){cfg.method??='卡通備援 · 請檢查五官';return fitMouth(square,cfg,null)}
  const {a,b,d,x,y,r,score}=face;
  cfg.method='YuNet · 臉部信心 '+Math.round(score*100)+'%';
  // 大眼插畫的眼距常比人臉模型預估更寬。若兩顆深色瞳孔及唇線皆相符，沿用像素邊界。
@@ -52,7 +52,7 @@ async function locateAuto(square){
   cfg.mouth={x,y,r:Math.max(3,Math.min((d<45?.29:.48)*d,r)),smile:.035*d};
   cfg.chin=Math.min(510,y+.47*d);
  }
- return cfg;
+ return fitMouth(square,cfg,face);
 }
 // 精細分析僅讀取本機服務。以原圖的等比縮放和留白換算遮罩範圍。
 async function refine(){
@@ -154,4 +154,32 @@ async function modelMap(part,w,h){
  q.drawImage(img,(128-w*k)/2,(128-h*k)/2,w*k,h*k);
  const rgba=q.getImageData(0,0,128,128).data;
  return packMap(Uint8Array.from({length:16384},(_,i)=>rgba[4*i]));
+}
+// 先使用嘴角連線，遠景低解析度時提高眼線角度的權重。再沿法線尋找原圖暗唇縫。
+function fitMouth(square,cfg,face){
+ const [a,b]=cfg.eyes,m=cfg.mouth,d=b.x-a.x;
+ const eyeAngle=Math.atan2(b.y-a.y,d),ratio=d<48?.75:.25;
+ const initial=face?.angle??eyeAngle;
+ let theta=Math.max(-.52,Math.min(.52,initial*(1-ratio)+eyeAngle*ratio));
+ if(Math.abs(theta)<.035)theta=0;
+ m.angle=Math.round(theta*180/Math.PI);
+ if(!face||m.score>100||cfg.muzzle||cfg.big)return cfg;
+ const q=square.getContext('2d'),raw=q.getImageData(0,0,768,768).data;
+ const gray=(x,y)=>{
+  const k=4*(Math.round(y*1.5)*768+Math.round(x*1.5));
+  return (.3*raw[k]+.55*raw[k+1]+.15*raw[k+2])||0;
+ };
+ const r=m.r,delta=Math.max(1.3,r*.13);
+ let best=0,offset=0;
+ for(let dy=-.22*r;dy<=.22*r;dy+=.33){
+  let score=0;
+  for(let i=-10;i<=10;i++){
+   const u=i/11,x=m.x+u*r,y=m.y+dy+Math.tan(theta)*u*r-m.smile*u*u;
+   score+=(gray(x,y-delta)+gray(x,y+delta))*.5-gray(x,y);
+  }
+  score=score/21-Math.abs(dy)*.44;
+  if(score>best){best=score;offset=dy}
+ }
+ if(best>3)m.y+=offset;
+ return cfg;
 }
